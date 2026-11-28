@@ -31,6 +31,7 @@ from app.api.v1 import (
     automation,
     webhooks,
     email_tracking,
+    email_queue,
 )
 
 api_router = APIRouter()
@@ -64,4 +65,5 @@ api_router.include_router(social_leads.router, prefix="/social-leads", tags=["so
 api_router.include_router(automation.router)
 api_router.include_router(webhooks.router)
 api_router.include_router(email_tracking.router)
+api_router.include_router(email_queue.router)
 

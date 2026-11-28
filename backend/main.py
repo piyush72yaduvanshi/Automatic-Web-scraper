@@ -48,8 +48,23 @@ async def lifespan(app: FastAPI):
         logger.info("Database schemas and pgvector initialized successfully.")
     except Exception as e:
         logger.error(f"Database schema initialization warning: {e}")
+
+    # Initialize BullMQ Redis Email Outreach Worker
+    try:
+        from app.workers.email_worker import EmailWorkerManager
+        EmailWorkerManager.start_worker()
+        logger.info("BullMQ Email Outreach Worker started successfully.")
+    except Exception as worker_err:
+        logger.warning(f"BullMQ Email Worker startup notice: {worker_err}")
+
     yield
     # Shutdown sequence
+    try:
+        from app.workers.email_worker import EmailWorkerManager
+        await EmailWorkerManager.stop_worker()
+    except Exception as e:
+        logger.warning(f"BullMQ Email Worker shutdown notice: {e}")
+
     logger.info("Gracefully shutting down AI Sales & CRM OS")
 
 

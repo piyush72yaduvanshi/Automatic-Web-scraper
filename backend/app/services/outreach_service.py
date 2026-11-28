@@ -107,8 +107,8 @@ class OutreachService:
         if not approval:
             raise ValueError(f"Approval record not found: {approval_id}")
 
-        if approval.status == "SENT":
-            return {"success": False, "message": "Action was already executed."}
+        if approval.status in ["SENT", "QUEUED"]:
+            return {"success": False, "message": f"Action was already {approval.status}."}
 
         # Check suppression
         if cls.is_suppressed(approval.recipient_destination, approval.action_type, db):
@@ -120,45 +120,36 @@ class OutreachService:
         # Execute communication
         send_result = {}
         if "EMAIL" in approval.action_type.upper():
-            from app.providers.communication.smtp_provider import SMTPProvider
-            from app.models.crm import Email
+            from app.services.email_queue_service import EmailQueueService
 
-            token = SMTPProvider.generate_tracking_token()
-            message_id = SMTPProvider.generate_message_id()
+            queue_res = await EmailQueueService.enqueue_email(
+                to_email=approval.recipient_destination,
+                subject=approval.subject or "Partnership Opportunity",
+                body_html=approval.body_content,
+                body_text=approval.body_content,
+                approval_id=str(approval.id),
+                lead_id=str(approval.lead_id) if approval.lead_id else None,
+                campaign_id=str(approval.campaign_id) if approval.campaign_id else None,
+                db=db,
+            )
 
-            if SMTPProvider.is_configured():
-                send_result = SMTPProvider.send_email(
-                    to_email=approval.recipient_destination,
-                    subject=approval.subject or "Partnership Opportunity",
-                    body_html=approval.body_content,
-                    body_text=approval.body_content,
-                    tracking_token=token,
-                )
+            if queue_res.get("queued"):
+                approval.status = "QUEUED"
+                approval.error_message = None
+                db.commit()
+                return {
+                    "success": True,
+                    "queued": True,
+                    "status": "QUEUED",
+                    "job_id": queue_res.get("job_id"),
+                    "queue_name": queue_res.get("queue_name"),
+                    "message": "Outreach email queued in Redis BullMQ with automatic exponential backoff retries."
+                }
             else:
-                send_result = await GmailProvider.send_email(
-                    to_email=approval.recipient_destination,
-                    subject=approval.subject or "Partnership Opportunity",
-                    body_content=approval.body_content,
-                )
-
-            # Persist Email record for pixel tracking & IMAP correlation
-            try:
-                email_record = Email(
-                    id=uuid.uuid4(),
-                    subject=approval.subject or "Partnership Opportunity",
-                    to_email=approval.recipient_destination,
-                    sent_message_id=message_id,
-                    tracking_token=token,
-                    body_html=approval.body_content,
-                    body_text=approval.body_content,
-                    direction="OUTBOUND",
-                    status="sent",
-                    sent_at=datetime.utcnow(),
-                )
-                db.add(email_record)
-                db.flush()
-            except Exception as e:
-                logger.warning(f"Could not persist Email tracking record: {e}")
+                return {
+                    "success": False,
+                    "error": queue_res.get("reason", "Failed to enqueue email")
+                }
         elif "WHATSAPP" in approval.action_type.upper():
             send_result = await WhatsAppProvider.send_message(
                 to_phone=approval.recipient_destination,

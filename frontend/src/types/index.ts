@@ -239,7 +239,7 @@ export interface OutreachApprovalItem {
   subject?: string;
   body_content: string;
   evidence_context?: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SENT' | 'FAILED';
+  status: 'PENDING' | 'QUEUED' | 'APPROVED' | 'REJECTED' | 'SENT' | 'FAILED';
   rejection_reason?: string;
   error_message?: string;
   created_at: string;
