@@ -19,12 +19,17 @@ router = APIRouter(prefix="/outreach", tags=["outreach"])
 # Human Approval Queue
 # -------------------------------------------------------------
 @router.get("/approvals")
-def list_approvals(status: Optional[str] = None, db: Session = Depends(get_db)):
+def list_approvals(
+    status: Optional[str] = None,
+    lead_id: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
     """List pending or executed outreach approvals."""
-    approvals = OutreachService.list_approvals(db, status)
+    approvals = OutreachService.list_approvals(db, status=status, lead_id=lead_id)
     return [
         {
             "id": str(a.id),
+            "lead_id": str(a.lead_id) if a.lead_id else None,
             "action_type": a.action_type,
             "recipient_name": a.recipient_name,
             "recipient_destination": a.recipient_destination,

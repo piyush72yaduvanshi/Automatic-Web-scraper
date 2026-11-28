@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -19,9 +19,38 @@ import {
   MapPin,
   Share2,
   Building2,
+  Clock,
+  Send,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  FileText,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useLead } from '../hooks/useLeads';
 import api from '../services/api';
+
+interface LeadActivity {
+  id: string;
+  activity_type: string;
+  title: string;
+  description?: string;
+  created_at: string;
+}
+
+interface LeadOutreachRecord {
+  id: string;
+  action_type: string;
+  recipient_name?: string;
+  recipient_destination: string;
+  subject: string;
+  body_content: string;
+  status: string;
+  created_at: string;
+  sent_at?: string;
+  error_message?: string;
+}
 
 const LeadDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -30,6 +59,32 @@ const LeadDetail = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+
+  const [activities, setActivities] = useState<LeadActivity[]>([]);
+  const [outreachRecords, setOutreachRecords] = useState<LeadOutreachRecord[]>([]);
+  const [isLoadingTimeline, setIsLoadingTimeline] = useState(false);
+  const [expandedEmailId, setExpandedEmailId] = useState<string | null>(null);
+
+  const fetchTimeline = async () => {
+    if (!id) return;
+    try {
+      setIsLoadingTimeline(true);
+      const [actRes, outRes] = await Promise.all([
+        api.get(`/crm/activities?lead_id=${id}`),
+        api.get(`/outreach/approvals?lead_id=${id}`),
+      ]);
+      setActivities(actRes.data || []);
+      setOutreachRecords(outRes.data || []);
+    } catch (e) {
+      console.error('Failed to load timeline:', e);
+    } finally {
+      setIsLoadingTimeline(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTimeline();
+  }, [id]);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -168,7 +223,9 @@ const LeadDetail = () => {
             onClick={async () => {
               try {
                 const res = await api.post(`/outreach/drafts/lead/${id}`);
-                alert(`Personalized outreach draft created and enqueued to Human Approval Queue! Approval ID: ${res.data.approval_id}`);
+                await refetch();
+                await fetchTimeline();
+                alert(`Personalized outreach draft created and enqueued! Approval ID: ${res.data.approval_id}`);
               } catch (e: any) {
                 alert(`Draft error: ${e.response?.data?.detail || e.message}`);
               }
@@ -388,6 +445,241 @@ const LeadDetail = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Activity Timeline & Outreach Dispatch History */}
+      <div className="bg-[#0E1424] rounded-2xl shadow-sm border border-slate-800 p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-indigo-500/10 text-indigo-400 rounded-xl border border-indigo-500/20">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-white">Outreach & Activity Timeline</h2>
+                <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-400 text-[10px] font-bold rounded-full border border-indigo-500/20">
+                  {outreachRecords.length + activities.length} Events
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Live chronological record of automated Celery outreach emails, responses, and CRM interactions.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <a
+              href="http://localhost:8025"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center px-3 py-1.5 bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg text-xs font-semibold transition-colors gap-1.5"
+            >
+              <Mail className="w-3.5 h-3.5 text-indigo-400" />
+              Open Mailpit (8025)
+              <ExternalLink className="w-3 h-3 text-slate-500" />
+            </a>
+
+            <button
+              onClick={fetchTimeline}
+              disabled={isLoadingTimeline}
+              className="inline-flex items-center px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 rounded-lg text-xs font-semibold transition-colors gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTimeline ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Section 1: Outreach Emails Sent / Queued */}
+        {outreachRecords.length > 0 && (
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+              <Send className="w-3.5 h-3.5 text-indigo-400" />
+              Automated Outreach Emails ({outreachRecords.length})
+            </h3>
+
+            <div className="space-y-3">
+              {outreachRecords.map((rec) => {
+                const isSent = rec.status === 'SENT';
+                const isQueued = rec.status === 'QUEUED';
+                const isPending = rec.status === 'PENDING';
+                const isFailed = rec.status === 'FAILED';
+                const isExpanded = expandedEmailId === rec.id;
+
+                return (
+                  <div
+                    key={rec.id}
+                    className={`p-4 rounded-xl border transition-all ${
+                      isSent
+                        ? 'bg-emerald-950/20 border-emerald-500/30'
+                        : isQueued
+                        ? 'bg-cyan-950/20 border-cyan-500/30'
+                        : isFailed
+                        ? 'bg-rose-950/20 border-rose-500/30'
+                        : 'bg-[#131B2E] border-slate-700/80'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 text-[10px] font-bold rounded-md uppercase border flex items-center gap-1 ${
+                              isSent
+                                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                                : isQueued
+                                ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30'
+                                : isFailed
+                                ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                                : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                            }`}
+                          >
+                            {isSent && <CheckCircle2 className="w-3 h-3" />}
+                            {isQueued && <RefreshCw className="w-3 h-3 animate-spin" />}
+                            {isFailed && <AlertCircle className="w-3 h-3" />}
+                            {isPending && <Clock className="w-3 h-3" />}
+                            {rec.status}
+                          </span>
+
+                          <span className="text-xs font-bold text-white truncate">
+                            {rec.subject || 'Outreach Email'}
+                          </span>
+
+                          <span className="px-1.5 py-0.5 bg-slate-800 text-[10px] text-slate-400 rounded">
+                            {rec.action_type}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-300 flex items-center gap-3 flex-wrap">
+                          <span className="text-slate-400">
+                            To:{' '}
+                            <span className="font-semibold text-indigo-300">
+                              {rec.recipient_destination}
+                            </span>
+                          </span>
+                          <span className="text-slate-500">•</span>
+                          <span className="text-slate-400">
+                            {rec.sent_at
+                              ? `Sent: ${new Date(rec.sent_at).toLocaleString()}`
+                              : `Created: ${new Date(rec.created_at).toLocaleString()}`}
+                          </span>
+                          <span className="text-slate-500">•</span>
+                          <span className="text-emerald-400 text-[11px] font-medium flex items-center gap-1">
+                            ⚡ Celery & Redis Dispatch
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {isPending && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await api.post(`/outreach/approvals/${rec.id}/approve`);
+                                await fetchTimeline();
+                                await refetch();
+                                alert('Email approved and queued into Celery!');
+                              } catch (e: any) {
+                                alert(`Approval failed: ${e.response?.data?.detail || e.message}`);
+                              }
+                            }}
+                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                          >
+                            Approve & Send
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => setExpandedEmailId(isExpanded ? null : rec.id)}
+                          className="px-2.5 py-1 text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors"
+                        >
+                          <FileText className="w-3 h-3" />
+                          {isExpanded ? 'Hide Body' : 'View Email'}
+                          {isExpanded ? (
+                            <ChevronUp className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="mt-3.5 pt-3.5 border-t border-slate-700/60 text-xs text-slate-200 bg-[#0A0E1A] p-4 rounded-lg space-y-2 font-mono whitespace-pre-wrap leading-relaxed">
+                        <div className="text-[11px] font-sans text-slate-400 border-b border-slate-800 pb-2 mb-2 flex items-center justify-between">
+                          <span>
+                            <strong>Recipient:</strong> {rec.recipient_destination}
+                          </span>
+                          <span>
+                            <strong>Subject:</strong> {rec.subject}
+                          </span>
+                        </div>
+                        <div dangerouslySetInnerHTML={{ __html: rec.body_content }} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Section 2: CRM Activity Events */}
+        {activities.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-indigo-400" />
+              CRM Timeline Events ({activities.length})
+            </h3>
+
+            <div className="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-800">
+              {activities.map((act) => (
+                <div key={act.id} className="relative group">
+                  <div className="absolute -left-6 top-1.5 w-3.5 h-3.5 rounded-full bg-indigo-500/20 border-2 border-indigo-400 flex items-center justify-center group-hover:scale-125 transition-transform" />
+                  <div className="p-3 bg-[#131B2E] border border-slate-700/70 rounded-xl space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-white">{act.title}</span>
+                      <span className="text-[10px] text-slate-400">
+                        {new Date(act.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    {act.description && (
+                      <p className="text-xs text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">
+                        {act.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Empty State */}
+        {outreachRecords.length === 0 && activities.length === 0 && (
+          <div className="text-center py-8 text-slate-500 text-xs space-y-2 bg-[#131B2E]/50 rounded-xl border border-dashed border-slate-800">
+            <Clock className="w-8 h-8 mx-auto opacity-40 text-slate-400" />
+            <p className="font-semibold text-slate-400">No outreach or timeline activities recorded yet.</p>
+            <p className="text-[11px] text-slate-500">
+              When an automated Celery outreach email is sent or qualified, events will appear here in real-time.
+            </p>
+            <button
+              onClick={async () => {
+                try {
+                  const res = await api.post(`/outreach/drafts/lead/${id}`);
+                  await refetch();
+                  await fetchTimeline();
+                  alert(`Personalized outreach draft created! Approval ID: ${res.data.approval_id}`);
+                } catch (e: any) {
+                  alert(`Draft error: ${e.response?.data?.detail || e.message}`);
+                }
+              }}
+              className="mt-2 inline-flex items-center px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 rounded-lg text-xs font-semibold transition-colors"
+            >
+              <Mail className="w-3.5 h-3.5 mr-1.5" />
+              Generate & Send First Outreach
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Social Profiles */}

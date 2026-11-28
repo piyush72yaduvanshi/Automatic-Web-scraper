@@ -94,10 +94,12 @@ class OutreachService:
     # Human Approval Queue
     # -------------------------------------------------------------
     @classmethod
-    def list_approvals(cls, db: Session, status: Optional[str] = None) -> List[OutreachApproval]:
+    def list_approvals(cls, db: Session, status: Optional[str] = None, lead_id: Optional[str] = None) -> List[OutreachApproval]:
         query = db.query(OutreachApproval)
         if status:
             query = query.filter(OutreachApproval.status == status)
+        if lead_id:
+            query = query.filter(OutreachApproval.lead_id == uuid.UUID(str(lead_id)))
         return query.order_by(desc(OutreachApproval.created_at)).all()
 
     @classmethod
