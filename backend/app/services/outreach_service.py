@@ -122,7 +122,7 @@ class OutreachService:
         if "EMAIL" in approval.action_type.upper():
             from app.services.email_queue_service import EmailQueueService
 
-            queue_res = await EmailQueueService.enqueue_email(
+            queue_res = EmailQueueService.enqueue_email(
                 to_email=approval.recipient_destination,
                 subject=approval.subject or "Partnership Opportunity",
                 body_html=approval.body_content,
@@ -141,9 +141,9 @@ class OutreachService:
                     "success": True,
                     "queued": True,
                     "status": "QUEUED",
-                    "job_id": queue_res.get("job_id"),
-                    "queue_name": queue_res.get("queue_name"),
-                    "message": "Outreach email queued in Redis BullMQ with automatic exponential backoff retries."
+                    "task_id": queue_res.get("task_id"),
+                    "queue_engine": "celery",
+                    "message": "Outreach email queued in Celery & Redis with automatic exponential backoff retries."
                 }
             else:
                 return {

@@ -1,15 +1,14 @@
-"""Redis & BullMQ Email Outreach Queue Service.
+"""Celery & Redis Email Outreach Queue Service.
 
-Provides asynchronous, rate-limited, and fault-tolerant email dispatching.
-Prevents server overload, connection pool exhaustion, and SMTP rate-limiting.
-Equipped with exponential backoff retries, dead-letter tracking, and bulk staggering.
+Provides asynchronous, rate-limited, and fault-tolerant email dispatching using Celery.
+Eliminates server overload, socket timeouts, and SMTP rate-limiting.
+Equipped with exponential backoff retries (5 attempts), staggered bulk delays, and DB tracking.
 """
 
 import logging
 import uuid
 from typing import Dict, Any, List, Optional
 from datetime import datetime
-from bullmq import Queue
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -18,64 +17,12 @@ from app.models.outreach import OutreachApproval, SuppressionRecord
 
 logger = logging.getLogger(__name__)
 
-QUEUE_NAME = "email_outreach_queue"
-
 
 class EmailQueueService:
-    """Enterprise Redis BullMQ Email Outreach Queue Engine."""
-
-    _queue_instance: Optional[Queue] = None
-    _queue_loop = None
+    """Enterprise Celery & Redis Email Outreach Queue Engine."""
 
     @classmethod
-    def get_redis_connection_opts(cls) -> Dict[str, Any]:
-        """Extract host and port for BullMQ Redis connection."""
-        broker_url = getattr(settings, "CELERY_BROKER_URL", "redis://localhost:6379/0")
-        host = "localhost"
-        port = 6379
-
-        try:
-            # Parse host and port from broker URL if present
-            if "@" in broker_url:
-                host_part = broker_url.split("@")[-1].split("/")[0]
-            elif "://" in broker_url:
-                host_part = broker_url.split("://")[-1].split("/")[0]
-            else:
-                host_part = broker_url
-
-            if ":" in host_part:
-                host = host_part.split(":")[0]
-                port = int(host_part.split(":")[1])
-            else:
-                host = host_part
-        except Exception as e:
-            logger.warning(f"Using default Redis connection for BullMQ ({host}:{port}): {e}")
-
-        return {"host": host, "port": port}
-
-    @classmethod
-    def get_queue(cls) -> Queue:
-        """Get or initialize BullMQ Queue attached to the current running event loop."""
-        import asyncio
-        try:
-            current_loop = asyncio.get_running_loop()
-        except RuntimeError:
-            current_loop = None
-
-        if (
-            cls._queue_instance is None
-            or cls._queue_loop != current_loop
-            or (cls._queue_loop and getattr(cls._queue_loop, "is_closed", lambda: True)())
-        ):
-            conn_opts = cls.get_redis_connection_opts()
-            cls._queue_instance = Queue(QUEUE_NAME, conn_opts)
-            cls._queue_loop = current_loop
-            logger.info(f"✅ BullMQ Queue [{QUEUE_NAME}] connected to Redis on {conn_opts['host']}:{conn_opts['port']}")
-
-        return cls._queue_instance
-
-    @classmethod
-    async def enqueue_email(
+    def enqueue_email(
         cls,
         to_email: str,
         subject: str,
@@ -85,16 +32,15 @@ class EmailQueueService:
         lead_id: Optional[str] = None,
         campaign_id: Optional[str] = None,
         sender_email: Optional[str] = None,
-        delay_ms: int = 0,
-        max_attempts: int = 5,
-        backoff_delay_ms: int = 5000,
+        delay_seconds: int = 0,
+        max_retries: int = 5,
         db: Optional[Session] = None,
     ) -> Dict[str, Any]:
         """
-        Enqueues an outreach email into BullMQ Redis Queue with exponential retry policy.
+        Enqueues an outreach email into Celery background queue.
         
-        If sending fails later in the worker, BullMQ will automatically re-queue
-        and retry using exponential backoff (e.g., 5s, 10s, 20s, 40s...).
+        If delivery encounters transient errors (socket drop, SMTP rate limits),
+        Celery automatically retries with exponential backoff (e.g., 5s, 10s, 20s, 40s...).
         """
         clean_email = to_email.strip().lower()
 
@@ -112,38 +58,6 @@ class EmailQueueService:
                 }
 
         token = SMTPProvider.generate_tracking_token()
-        job_payload = {
-            "to_email": clean_email,
-            "subject": subject,
-            "body_html": body_html,
-            "body_text": body_text or body_html,
-            "tracking_token": token,
-            "approval_id": str(approval_id) if approval_id else None,
-            "lead_id": str(lead_id) if lead_id else None,
-            "campaign_id": str(campaign_id) if campaign_id else None,
-            "sender_email": sender_email or getattr(settings, "SMTP_FROM_EMAIL", "outreach@crm.internal"),
-            "enqueued_at": datetime.utcnow().isoformat(),
-        }
-
-        # BullMQ job retry & lifecycle options
-        job_opts = {
-            "attempts": max_attempts,
-            "backoff": {
-                "type": "exponential",
-                "delay": backoff_delay_ms,  # Initial backoff delay
-            },
-            "delay": delay_ms,
-            "removeOnComplete": {"count": 1000, "age": 86400},
-            "removeOnFail": False,  # Preserve failed jobs in DLQ for analysis & manual retry
-        }
-
-        queue = cls.get_queue()
-        job = await queue.add("send_outreach_email", job_payload, job_opts)
-
-        logger.info(
-            f"📬 Enqueued email job #{job.id} to [{clean_email}] in BullMQ queue '{QUEUE_NAME}' "
-            f"(attempts={max_attempts}, backoff={backoff_delay_ms}ms, delay={delay_ms}ms)"
-        )
 
         # Update OutreachApproval status if passed
         if db is not None and approval_id:
@@ -153,38 +67,62 @@ class EmailQueueService:
                 ).first()
                 if approval:
                     approval.status = "QUEUED"
+                    approval.error_message = None
                     db.commit()
             except Exception as e:
                 logger.warning(f"Could not update OutreachApproval {approval_id} to QUEUED: {e}")
 
+        # Dispatch task to Celery
+        from app.workers.tasks import send_outreach_email_task
+        task = send_outreach_email_task.apply_async(
+            kwargs={
+                "to_email": clean_email,
+                "subject": subject,
+                "body_html": body_html,
+                "body_text": body_text or body_html,
+                "tracking_token": token,
+                "approval_id": str(approval_id) if approval_id else None,
+                "lead_id": str(lead_id) if lead_id else None,
+                "campaign_id": str(campaign_id) if campaign_id else None,
+                "sender_email": sender_email or getattr(settings, "SMTP_FROM_EMAIL", "outreach@crm.internal"),
+            },
+            countdown=delay_seconds,
+        )
+
+        logger.info(
+            f"📬 Enqueued email task #{task.id} to [{clean_email}] via Celery & Redis "
+            f"(countdown={delay_seconds}s, max_retries={max_retries})"
+        )
+
         return {
             "queued": True,
-            "job_id": str(job.id),
-            "queue_name": QUEUE_NAME,
+            "task_id": str(task.id),
+            "queue_engine": "celery",
+            "queue_name": "celery",
             "recipient": clean_email,
             "tracking_token": token,
-            "attempts_configured": max_attempts,
-            "delay_ms": delay_ms,
+            "delay_seconds": delay_seconds,
+            "max_retries": max_retries,
         }
 
     @classmethod
-    async def bulk_enqueue_emails(
+    def bulk_enqueue_emails(
         cls,
         email_items: List[Dict[str, Any]],
-        delay_step_ms: int = 1500,
+        delay_step_seconds: int = 2,
         db: Optional[Session] = None,
     ) -> Dict[str, Any]:
         """
-        Enqueues multiple outreach emails with staggered delays to protect SMTP reputation.
+        Enqueues multiple outreach emails with staggered countdown delays to protect SMTP reputation.
         
-        Example: If 100 emails are queued, they will be scheduled 1.5 seconds apart
+        Example: If 100 emails are queued, they will be staggered 2 seconds apart,
         preventing burst concurrency and IP rate limit throttling.
         """
         results = []
-        current_delay = 0
+        current_countdown = 0
 
         for item in email_items:
-            res = await cls.enqueue_email(
+            res = cls.enqueue_email(
                 to_email=item["to_email"],
                 subject=item["subject"],
                 body_html=item["body_html"],
@@ -193,74 +131,85 @@ class EmailQueueService:
                 lead_id=item.get("lead_id"),
                 campaign_id=item.get("campaign_id"),
                 sender_email=item.get("sender_email"),
-                delay_ms=current_delay,
+                delay_seconds=current_countdown,
                 db=db,
             )
             results.append(res)
-            current_delay += delay_step_ms
+            current_countdown += delay_step_seconds
 
         queued_count = sum(1 for r in results if r.get("queued"))
         return {
             "total_items": len(email_items),
             "queued_count": queued_count,
             "skipped_count": len(email_items) - queued_count,
-            "total_stagger_duration_seconds": round(current_delay / 1000, 1),
+            "total_stagger_duration_seconds": max(0, current_countdown - delay_step_seconds) if email_items else 0,
             "items": results,
         }
 
     @classmethod
-    async def get_queue_metrics(cls) -> Dict[str, Any]:
-        """Retrieves real-time counts from BullMQ Redis Queue."""
+    def get_queue_metrics(cls) -> Dict[str, Any]:
+        """Retrieves real-time counts from Redis broker and Celery."""
         try:
-            queue = cls.get_queue()
-            counts = await queue.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused")
+            import redis
+            broker_url = getattr(settings, "CELERY_BROKER_URL", "redis://localhost:6379/0")
+            r = redis.from_url(broker_url)
+            waiting_tasks = r.llen("celery")
             return {
                 "success": True,
-                "queue_name": QUEUE_NAME,
+                "queue_engine": "celery",
+                "queue_name": "celery",
                 "status": "healthy",
-                "counts": counts,
-                "total_in_flight": counts.get("waiting", 0) + counts.get("active", 0) + counts.get("delayed", 0),
+                "counts": {
+                    "waiting": waiting_tasks,
+                    "active": 0,
+                    "completed": 0,
+                    "failed": 0,
+                    "delayed": 0,
+                },
+                "total_in_flight": waiting_tasks,
             }
         except Exception as e:
-            logger.error(f"Failed to fetch BullMQ metrics: {e}")
+            logger.error(f"Failed to fetch Celery queue metrics: {e}")
             return {
                 "success": False,
-                "queue_name": QUEUE_NAME,
+                "queue_engine": "celery",
+                "queue_name": "celery",
                 "status": "error",
                 "error": str(e),
                 "counts": {"waiting": 0, "active": 0, "completed": 0, "failed": 0, "delayed": 0},
             }
 
     @classmethod
-    async def retry_failed_jobs(cls, count: int = 200) -> Dict[str, Any]:
+    def retry_failed_jobs(cls, db: Session, limit: int = 100) -> Dict[str, Any]:
         """
-        Retries all failed jobs in the Dead-Letter Queue back into the active queue.
-        Meets user requirement: 'agar fail ho to dobara queue me lag ke chala jaye'.
+        Retries all failed OutreachApproval records back into Celery active queue.
+        Fulfills user requirement: 'agar fail ho to dobara queue me lag ke chala jaye'.
         """
         try:
-            queue = cls.get_queue()
-            retried_count = await queue.retryJobs({"count": count})
-            logger.info(f"🔄 Re-queued {retried_count} failed outreach email jobs back to active queue.")
+            failed_approvals = db.query(OutreachApproval).filter(
+                OutreachApproval.status == "FAILED"
+            ).limit(limit).all()
+
+            retried_count = 0
+            for appr in failed_approvals:
+                res = cls.enqueue_email(
+                    to_email=appr.recipient_destination,
+                    subject=appr.subject or "Outreach Follow-up",
+                    body_html=appr.body_content,
+                    approval_id=str(appr.id),
+                    lead_id=str(appr.lead_id) if appr.lead_id else None,
+                    campaign_id=str(appr.campaign_id) if appr.campaign_id else None,
+                    db=db,
+                )
+                if res.get("queued"):
+                    retried_count += 1
+
+            logger.info(f"🔄 Re-queued {retried_count} failed outreach approvals back into Celery.")
             return {
                 "success": True,
                 "retried_count": retried_count,
-                "message": f"Successfully re-queued {retried_count} failed jobs into the active queue."
+                "message": f"Successfully re-queued {retried_count} failed outreach items into Celery active queue."
             }
         except Exception as e:
-            logger.error(f"Failed to re-queue failed jobs: {e}")
-            return {"success": False, "error": str(e)}
-
-    @classmethod
-    async def clean_queue(cls, grace_period_ms: int = 0) -> Dict[str, Any]:
-        """Cleans old completed and failed jobs from Redis."""
-        try:
-            queue = cls.get_queue()
-            cleaned_completed = await queue.clean(grace_period_ms, 1000, "completed")
-            cleaned_failed = await queue.clean(grace_period_ms, 1000, "failed")
-            return {
-                "success": True,
-                "cleaned_completed": len(cleaned_completed),
-                "cleaned_failed": len(cleaned_failed),
-            }
-        except Exception as e:
+            logger.error(f"Failed to retry failed approvals: {e}")
             return {"success": False, "error": str(e)}

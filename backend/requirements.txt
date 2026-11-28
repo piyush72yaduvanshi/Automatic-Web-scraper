@@ -31,7 +31,6 @@ phonenumbers==8.13.29
 # Background Jobs
 celery==5.3.6
 redis>=5.0.1
-bullmq>=3.7.0
 
 # Rate Limiting
 slowapi==0.1.9

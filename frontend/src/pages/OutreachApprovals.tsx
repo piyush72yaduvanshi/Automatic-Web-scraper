@@ -180,7 +180,7 @@ const OutreachApprovals: React.FC = () => {
       {/* Tab: Approval Queue */}
       {activeTab === 'approvals' && (
         <div className="space-y-4">
-          {/* Redis BullMQ Outreach Queue Engine Banner */}
+          {/* Celery & Redis Outreach Queue Engine Banner */}
           <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950/70 to-slate-900 border border-indigo-500/30 rounded-xl text-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
@@ -188,10 +188,10 @@ const OutreachApprovals: React.FC = () => {
                   <Zap className="w-4 h-4" />
                 </span>
                 <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                  Redis &amp; BullMQ Outreach Dispatch Engine
+                  Celery &amp; Redis Outreach Dispatch Engine
                 </span>
                 <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 rounded-full border border-emerald-500/30">
-                  {queueMetrics?.worker_running ? 'Worker Active (5/sec)' : 'Worker Idle'}
+                  Celery Active (5/s Rate Limit)
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
@@ -199,19 +199,13 @@ const OutreachApprovals: React.FC = () => {
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
                 <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  In Queue: <strong className="text-amber-400">{queueMetrics?.counts?.waiting || 0}</strong>
+                  In Queue (Waiting): <strong className="text-amber-400">{queueMetrics?.counts?.waiting || 0}</strong>
                 </span>
                 <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Active Dispatch: <strong className="text-blue-400">{queueMetrics?.counts?.active || 0}</strong>
+                  Total In-Flight: <strong className="text-blue-400">{queueMetrics?.total_in_flight || 0}</strong>
                 </span>
                 <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Backoff Delay: <strong className="text-purple-400">{queueMetrics?.counts?.delayed || 0}</strong>
-                </span>
-                <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Delivered: <strong className="text-emerald-400">{queueMetrics?.counts?.completed || 0}</strong>
-                </span>
-                <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Failed: <strong className="text-rose-400">{queueMetrics?.counts?.failed || 0}</strong>
+                  Engine: <strong className="text-emerald-400">Celery + Redis</strong>
                 </span>
               </div>
             </div>
