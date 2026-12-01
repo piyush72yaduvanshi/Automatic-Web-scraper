@@ -114,13 +114,25 @@ class SMTPProvider:
         token = tracking_token or cls.generate_tracking_token()
         message_id = cls.generate_message_id()
 
+        from app.services.email_formatter import EmailFormatter
+
+        # Wrap raw/partial content in responsive executive HTML layout
+        formatted_html = EmailFormatter.wrap_professional_html(
+            body_content=body_html,
+            subject=subject,
+            sender_email=sender,
+        )
+
         # Inject tracking pixel and personalized image
         tracked_html = cls.inject_tracking_elements(
-            html_content=body_html,
+            html_content=formatted_html,
             tracking_token=token,
             personalized_image_url=personalized_image_url,
         )
-        plain_text = body_text or "Please view this email in an HTML-compatible client."
+        plain_text = (
+            EmailFormatter.html_to_plain_text(body_text or body_html)
+            or "Please view this email in an HTML-compatible client."
+        )
 
         if not cls.is_configured():
             logger.info(

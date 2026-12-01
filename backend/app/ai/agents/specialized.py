@@ -234,18 +234,21 @@ class EmailPersonalizationAgent(BaseSpecializedAgent):
         offering = input_data.get("offering", "AI Sales & CRM Automation")
         verified_facts = input_data.get("verified_facts", [])
 
-        prompt = f"""Draft a tailored, non-spammy cold outreach email.
+        prompt = f"""Draft a high-converting, human-sounding B2B outreach email.
 Recipient Name: {contact_name}
 Company Name: {company_name}
 Specific Pain Points: {', '.join(pain_points) if isinstance(pain_points, list) else pain_points}
 Our Offering: {offering}
 Verified Evidence to reference: {', '.join(verified_facts) if isinstance(verified_facts, list) else verified_facts}
 
-Rules:
-- Under 120 words
-- No pushy sales jargon
-- One clear, low-friction call-to-action (e.g. 10-minute chat)
-- Professional and authentic
+Formatting & Copywriting Rules:
+- Subject line: 4-7 words, natural and specific to {company_name} (never generic like "Quick question regarding processes").
+- Greeting: Start with "Hi {contact_name}," on its own line.
+- Paragraph 1 (Hook): 1-2 short sentences referencing {company_name} naturally.
+- Paragraph 2 (Value): 1 short sentence + 2-3 concise bullet points starting with "- " showing concrete benefits (e.g., faster lead response, automated follow-ups, higher conversion).
+- Paragraph 3 (Low-friction CTA): 1 short, polite closing question (e.g., "Would you be open to a quick 10-minute chat this week?").
+- Separate paragraphs with blank lines (\\n\\n).
+- Keep total length under 130 words. No fluff, no pushy jargon, no {{placeholder}} brackets.
 """
         schema = """{
   "subject_line": "string",

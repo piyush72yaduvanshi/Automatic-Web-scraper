@@ -332,32 +332,55 @@ class SequenceEngineService:
                 step_number=1,
                 delay_days=0,
                 channel="EMAIL",
-                subject_template="Quick question regarding inbound operations for {{company_name}}",
-                body_template="Hi {{first_name}},\n\nI noticed {{company_name}}'s recent growth in {{city}}. We help teams in your space automate lead qualification and CRM operations.\n\nWould you be open to a 10-minute chat this week?",
+                subject_template="Quick idea for {{company_name}}",
+                body_template=(
+                    "Hi {{first_name}},\n\n"
+                    "I came across {{company_name}} in {{city}} and was impressed by your presence.\n\n"
+                    "We help growing teams eliminate manual follow-up delays and capture more qualified bookings automatically:\n"
+                    "- Instant lead response & smart qualification\n"
+                    "- Automated multi-channel follow-ups without manual effort\n"
+                    "- Real-time CRM tracking & reply detection\n\n"
+                    "Would you be open to a quick 10-minute chat this week to see if this fits your workflow?"
+                ),
             ),
             FollowupStep(
                 sequence_id=seq.id,
                 step_number=2,
                 delay_days=3,
                 channel="EMAIL",
-                subject_template="Idea for {{company_name}} — reducing inbound booking bottlenecks",
-                body_template="Hi {{first_name}},\n\nFollowing up on my previous note. Most founders we speak with lose 20-30% of warm leads due to delayed response times.\n\nHere is a quick 2-page blueprint on how we resolve this without extra headcount.",
+                subject_template="Following up — {{company_name}}",
+                body_template=(
+                    "Hi {{first_name}},\n\n"
+                    "Just floating this back to the top of your inbox.\n\n"
+                    "Most teams we speak with lose 20-30% of warm inquiries simply because follow-ups happen too late or fall through the cracks.\n\n"
+                    "Happy to share a quick 2-minute walkthrough tailored for {{company_name}} — would Tuesday or Thursday work?"
+                ),
             ),
             FollowupStep(
                 sequence_id=seq.id,
                 step_number=3,
                 delay_days=7,
                 channel="EMAIL",
-                subject_template="How similar businesses scaled pipeline without ad spend",
-                body_template="Hi {{first_name}},\n\nSharing a quick case study: we recently helped an engineering firm in your sector double their qualified meetings in 45 days.\n\nWould this be relevant for {{company_name}} right now?",
+                subject_template="How teams like {{company_name}} scale pipeline",
+                body_template=(
+                    "Hi {{first_name}},\n\n"
+                    "Quick note: we recently helped a local business in {{city}} double their booked appointments in under 45 days without increasing ad spend.\n\n"
+                    "- Zero extra headcount required\n"
+                    "- Works alongside your existing inbox & CRM\n\n"
+                    "Is streamlining inbound & outreach on your radar for {{company_name}} this quarter?"
+                ),
             ),
             FollowupStep(
                 sequence_id=seq.id,
                 step_number=4,
                 delay_days=14,
                 channel="EMAIL",
-                subject_template="Closing the loop — {{company_name}}",
-                body_template="Hi {{first_name}},\n\nI assume this isn't a priority right now, which is completely fine. I won't follow up further, but feel free to reach back out if your team ever needs sales operations assistance.",
+                subject_template="Should I close your file, {{first_name}}?",
+                body_template=(
+                    "Hi {{first_name}},\n\n"
+                    "I haven't heard back, so I'll assume automating lead follow-up isn't a top priority for {{company_name}} right now.\n\n"
+                    "I won't clutter your inbox further — feel free to reply anytime if you'd like to revisit this later."
+                ),
             ),
         ]
         for st in steps:
