@@ -265,6 +265,9 @@ class SequenceEngineService:
             "blocked_reasons": blocked_reasons[:10],
         }
 
+    # Backward-compatible alias
+    evaluate_due_steps = execute_due_sequence_steps
+
     @staticmethod
     def _resolve_template_context(email: str, db: Session) -> Dict[str, Any]:
         """Lookup BusinessLead or Contact details by email for template personalization."""

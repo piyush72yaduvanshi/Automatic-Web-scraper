@@ -83,14 +83,15 @@ class LeadAutomationOrchestrator:
                 enroll_result = OutreachAutomationService.auto_enroll_in_sequence(lead_id, db=db)
                 result["steps"]["outreach_enrollment"] = enroll_result
 
-                # Stage initial follow-up step and auto-send if enabled
+                # Stage initial follow-up step and auto-send immediately via Celery
                 if enroll_result.get("success") and enroll_result.get("sequence_id"):
                     try:
                         from app.services.sequence_engine_service import SequenceEngineService
                         from app.models.outreach import OutreachApproval
-                        SequenceEngineService.evaluate_due_steps(enroll_result["sequence_id"], db)
+                        seq_res = SequenceEngineService.execute_due_sequence_steps(enroll_result["sequence_id"], db)
+                        result["steps"]["sequence_dispatch"] = seq_res
 
-                        # If auto-approval is enabled, dispatch step 1 email immediately via SMTP
+                        # Safety net: if any approval remained PENDING and auto-approve is enabled, dispatch it
                         if AutomationSettingsService.is_auto_approve_enabled(db):
                             pending_approvals = db.query(OutreachApproval).filter(
                                 OutreachApproval.recipient_destination == enroll_result.get("recipient_email"),
@@ -99,7 +100,7 @@ class LeadAutomationOrchestrator:
                             for app_item in pending_approvals:
                                 await OutreachAutomationService.auto_approve_outreach_draft(str(app_item.id), db)
                     except Exception as seq_err:
-                        logger.warning(f"Error evaluating sequence steps for lead {lead_id}: {seq_err}")
+                        logger.warning(f"Error executing sequence steps for lead {lead_id}: {seq_err}", exc_info=True)
             else:
                 result["steps"]["outreach_enrollment"] = {
                     "skipped": True,

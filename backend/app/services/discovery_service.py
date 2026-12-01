@@ -190,6 +190,13 @@ class DiscoveryService:
                         db.commit()
                 except Exception as e:
                     print(f"Enrichment error for {lead.business_name}: {e}")
+
+                # Trigger autonomous qualification, CRM conversion & auto-outreach email dispatch
+                try:
+                    from app.services.lead_automation_orchestrator import LeadAutomationOrchestrator
+                    await LeadAutomationOrchestrator.process_single_lead(str(lead.id), db)
+                except Exception as auto_err:
+                    print(f"Auto-outreach pipeline error for {lead.business_name}: {auto_err}")
             
             DiscoveryService.update_job_counts(db, job_id, len(businesses), total_enriched)
             job = DiscoveryService.update_job_status(db, job_id, JobStatus.COMPLETED)
