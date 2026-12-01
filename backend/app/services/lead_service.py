@@ -226,9 +226,11 @@ class LeadService:
         existing_emails = {c.normalized_value.lower() for c in existing_contacts if c.contact_type == ContactType.EMAIL and c.normalized_value}
         existing_phones = {c.normalized_value for c in existing_contacts if c.contact_type == ContactType.PHONE and c.normalized_value}
 
-        # Add emails
+        # Add emails (sanitized to reject image filenames / u003e artifacts / sentry junk)
+        from app.services.email_verifier import EmailVerifierService
         for email_data in enrichment_data.get("emails", []):
-            email_val = email_data.get("email", "").lower().strip()
+            raw_email = email_data.get("email", "")
+            email_val = EmailVerifierService.sanitize_email(raw_email)
             if email_val and email_val not in existing_emails:
                 existing_emails.add(email_val)
                 contact = LeadContact(

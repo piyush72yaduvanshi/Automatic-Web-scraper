@@ -26,30 +26,65 @@ EMAIL_REGEX = re.compile(
     r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
 )
 
+JUNK_ASSET_EXTENSIONS = (
+    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico",
+    ".css", ".js", ".woff", ".woff2", ".ttf", ".eot", ".pdf",
+)
+
+JUNK_DOMAINS = {
+    "sentry.wixpress.com", "sentry.io", "wixpress.com",
+    "example.com", "test.com", "domain.com", "localhost",
+}
+
 
 class EmailVerifierService:
     """Enterprise-grade Email Verification & Deliverability Checker."""
+
+    @classmethod
+    def sanitize_email(cls, raw_email: Optional[str]) -> Optional[str]:
+        """Clean scraped email (strip u003e/HTML artifacts) and reject image/junk addresses."""
+        if not raw_email:
+            return None
+        e = raw_email.strip().lower()
+        # Strip JSON-escaped HTML angle brackets/quotes glued to local part (e.g. u003ehelpdesk@...)
+        e = re.sub(r"^(?:u003e|u003c|u0022|u0027|u0026|>|<|mailto:)+", "", e)
+        e = e.strip(".,;:\"'<>()[]{}")
+        if not e or not EMAIL_REGEX.match(e):
+            return None
+        if e.endswith(JUNK_ASSET_EXTENSIONS):
+            return None
+        local, domain = e.split("@", 1)
+        if not local or not domain or "." not in domain:
+            return None
+        if domain in JUNK_DOMAINS or domain.endswith(".wixpress.com"):
+            return None
+        # Reject retina image patterns like icon@2x-100.jpg or logo@3x.png
+        if re.match(r"^[23]x([-_.]|$)", domain):
+            return None
+        return e
 
     @classmethod
     def verify_email(cls, email: str, check_smtp: bool = False) -> Dict[str, Any]:
         """
         Verify single email address for syntax, disposable provider, DNS MX records, and SMTP handshake.
         """
-        email = (email or "").strip().lower()
+        cleaned = cls.sanitize_email(email)
+        email = cleaned or (email or "").strip().lower()
 
-        # 1. Syntax Check
-        if not email or not EMAIL_REGEX.match(email):
+        # 1. Syntax & Junk Check
+        if not cleaned:
             return {
                 "email": email,
                 "status": "undeliverable",
                 "score": 0,
+                "is_valid": False,
                 "is_valid_format": False,
                 "has_mx_records": False,
                 "mx_records": [],
                 "is_disposable": False,
                 "is_free": False,
                 "is_role_account": False,
-                "reason": "Invalid email syntax format"
+                "reason": "Invalid or non-email asset format"
             }
 
         local_part, domain = email.split("@", 1)
