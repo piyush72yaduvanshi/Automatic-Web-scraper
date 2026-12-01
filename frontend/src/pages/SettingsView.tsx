@@ -40,6 +40,7 @@ const SettingsView: React.FC = () => {
   const [senderPhone, setSenderPhone] = useState('+91 98765 43210');
   const [senderWhatsapp, setSenderWhatsapp] = useState('+91 98765 43210');
   const [senderWebsite, setSenderWebsite] = useState('https://autolead.io');
+  const [emailDeliveryMode, setEmailDeliveryMode] = useState('multipart');
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [savedMessage, setSavedMessage] = useState(false);
@@ -65,6 +66,7 @@ const SettingsView: React.FC = () => {
         setSenderPhone(res.data.sender_phone || '+91 98765 43210');
         setSenderWhatsapp(res.data.sender_whatsapp || '+91 98765 43210');
         setSenderWebsite(res.data.sender_website || 'https://autolead.io');
+        setEmailDeliveryMode(res.data.email_delivery_mode || 'multipart');
       }
     } catch (error) {
       console.error('Failed to load sender profile:', error);
@@ -83,6 +85,7 @@ const SettingsView: React.FC = () => {
         sender_phone: senderPhone,
         sender_whatsapp: senderWhatsapp,
         sender_website: senderWebsite,
+        email_delivery_mode: emailDeliveryMode,
       });
       setSavedMessage(true);
       setTimeout(() => setSavedMessage(false), 3000);
@@ -278,7 +281,7 @@ const SettingsView: React.FC = () => {
               placeholder="e.g. hello@yourdomain.com"
             />
           </div>
-          <div className="sm:col-span-2">
+          <div>
             <label className="block font-semibold text-slate-700 mb-1">Website URL</label>
             <input
               type="text"
@@ -287,6 +290,18 @@ const SettingsView: React.FC = () => {
               className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               placeholder="https://yourdomain.com"
             />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Email Delivery Format</label>
+            <select
+              value={emailDeliveryMode}
+              onChange={(e) => setEmailDeliveryMode(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="multipart">HTML + Plain Text (Multipart — Recommended)</option>
+              <option value="plain_text">Plain Text Only</option>
+              <option value="html">HTML Only</option>
+            </select>
           </div>
         </div>
 

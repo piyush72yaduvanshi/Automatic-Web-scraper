@@ -61,7 +61,7 @@ class AutomationSettingsService:
 
     @classmethod
     def get_sender_profile(cls, db: Session) -> dict:
-        """Get configurable sender contact details (WhatsApp, Phone, Email, Brand) for outreach."""
+        """Get configurable sender contact details (WhatsApp, Phone, Email, Brand, Format) for outreach."""
         return {
             "sender_name": cls.get_setting("sender_name", db, "Piyush Yadav"),
             "sender_role": cls.get_setting("sender_role", db, "Founder & Growth Specialist"),
@@ -70,6 +70,7 @@ class AutomationSettingsService:
             "sender_phone": cls.get_setting("sender_phone", db, "+91 98765 43210"),
             "sender_whatsapp": cls.get_setting("sender_whatsapp", db, "+91 98765 43210"),
             "sender_website": cls.get_setting("sender_website", db, "https://autolead.io"),
+            "email_delivery_mode": cls.get_setting("email_delivery_mode", db, "multipart"),
         }
 
     @classmethod
@@ -85,6 +86,7 @@ class AutomationSettingsService:
             "sender_phone": "Direct phone number shown in outreach emails",
             "sender_whatsapp": "WhatsApp number for 1-click wa.me button in emails",
             "sender_website": "Company website URL",
+            "email_delivery_mode": "Email format mode: multipart (HTML + Plain Text), plain_text, or html",
         }
         for key, desc in allowed_keys.items():
             if key in data and data[key] is not None:

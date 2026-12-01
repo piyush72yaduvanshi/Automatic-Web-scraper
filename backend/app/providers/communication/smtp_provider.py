@@ -155,23 +155,16 @@ class SMTPProvider:
             tracking_token=token,
             personalized_image_url=personalized_image_url,
         )
-        base_plain = (
-            EmailFormatter.html_to_plain_text(body_text or body_html)
-            or "Please view this email in an HTML-compatible client."
+        plain_text = EmailFormatter.format_plain_text(
+            body_text or body_html,
+            sender_profile={**profile, "sender_email": sender},
         )
-        sig_lines = [
-            "",
-            "---",
-            f"{profile.get('sender_name', 'Piyush Yadav')} | {profile.get('sender_role', 'Founder & Growth Specialist')}",
-            f"{profile.get('sender_company', 'AutoLead Growth Studio')}",
-            f"WhatsApp: {profile.get('sender_whatsapp', '+91 98765 43210')} | Phone: {profile.get('sender_phone', '+91 98765 43210')} | Email: {sender}",
-        ]
-        plain_text = base_plain + "\n".join(sig_lines)
+        delivery_mode = (profile.get("email_delivery_mode") or "multipart").lower()
 
         if not cls.is_configured():
             logger.info(
                 f"[SMTPProvider DEV MODE] Simulated email sent to {to_email} | "
-                f"Subject: '{subject}' | Message-ID: {message_id} | Token: {token}"
+                f"Subject: '{subject}' | Mode: {delivery_mode} | Message-ID: {message_id} | Token: {token}"
             )
             return {
                 "success": True,
@@ -184,8 +177,16 @@ class SMTPProvider:
             }
 
         try:
-            # Build MIME multipart message
-            msg = MIMEMultipart("alternative")
+            # Build MIME message according to delivery_mode (multipart, plain_text, or html)
+            if delivery_mode == "plain_text":
+                msg = MIMEText(plain_text, "plain", "utf-8")
+            elif delivery_mode == "html":
+                msg = MIMEText(tracked_html, "html", "utf-8")
+            else:
+                msg = MIMEMultipart("alternative")
+                msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+                msg.attach(MIMEText(tracked_html, "html", "utf-8"))
+
             msg["Subject"] = subject
             msg["From"] = sender
             msg["To"] = to_email
@@ -196,10 +197,6 @@ class SMTPProvider:
             if custom_headers:
                 for k, v in custom_headers.items():
                     msg[k] = v
-
-            # Attach plain text and HTML alternatives
-            msg.attach(MIMEText(plain_text, "plain", "utf-8"))
-            msg.attach(MIMEText(tracked_html, "html", "utf-8"))
 
             host = settings.SMTP_HOST
             port = settings.SMTP_PORT

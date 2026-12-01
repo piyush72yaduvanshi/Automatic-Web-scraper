@@ -223,11 +223,48 @@ class EmailFormatter:
             return ""
         text = re.sub(r"<style[^>]*>.*?</style>", "", content, flags=re.DOTALL | re.IGNORECASE)
         text = re.sub(r"<script[^>]*>.*?</script>", "", text, flags=re.DOTALL | re.IGNORECASE)
+        # Preserve anchor URLs in plain text: <a href="url">label</a> -> label (url)
+        text = re.sub(
+            r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+            lambda m: f"{m.group(2).strip()} ({m.group(1).strip()})" if m.group(1).strip() not in m.group(2) else m.group(2).strip(),
+            text,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
         text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-        text = re.sub(r"</p\s*>", "\n\n", text, flags=re.IGNORECASE)
-        text = re.sub(r"<li[^>]*>", "• ", text, flags=re.IGNORECASE)
+        text = re.sub(r"</(p|div|h[1-6]|tr)\s*>", "\n\n", text, flags=re.IGNORECASE)
+        text = re.sub(r"<li[^>]*>", "- ", text, flags=re.IGNORECASE)
         text = re.sub(r"</li\s*>", "\n", text, flags=re.IGNORECASE)
         text = re.sub(r"<[^>]+>", "", text)
         text = html.unescape(text)
+        text = re.sub(r"[ \t]+\n", "\n", text)
         text = re.sub(r"\n{3,}", "\n\n", text)
         return text.strip()
+
+    @classmethod
+    def format_plain_text(cls, body_content: str, sender_profile: Optional[dict] = None) -> str:
+        """Build a clean, complete plain-text email with WhatsApp, Phone, Email & Website signature."""
+        profile = sender_profile or {}
+        base_plain = cls.html_to_plain_text(body_content) or "Please view this email in an HTML-compatible client."
+
+        sender_name = profile.get("sender_name", "Piyush Yadav")
+        sender_role = profile.get("sender_role", "Founder & Growth Specialist")
+        sender_company = profile.get("sender_company", "AutoLead Growth Studio")
+        sender_email = profile.get("sender_email", "outreach@crm.internal")
+        sender_phone = profile.get("sender_phone", "+91 98765 43210")
+        sender_whatsapp = profile.get("sender_whatsapp", "+91 98765 43210")
+        sender_website = profile.get("sender_website", "https://autolead.io")
+
+        wa_digits = re.sub(r"[^\d]", "", sender_whatsapp or "")
+        wa_line = f"WhatsApp: {sender_whatsapp} (https://wa.me/{wa_digits})" if wa_digits else f"WhatsApp: {sender_whatsapp}"
+
+        sig_lines = [
+            "",
+            "--",
+            f"{sender_name} | {sender_role}",
+            f"{sender_company}" + (f" | {sender_website}" if sender_website else ""),
+            wa_line,
+            f"Phone: {sender_phone} | Email: {sender_email}",
+            "",
+            'Reply with "unsubscribe" anytime to opt out.',
+        ]
+        return base_plain + "\n" + "\n".join(sig_lines)
