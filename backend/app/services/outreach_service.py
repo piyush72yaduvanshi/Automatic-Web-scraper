@@ -266,21 +266,37 @@ class OutreachService:
         if cls.is_suppressed(recipient_dest, channel, db):
             raise ValueError(f"Recipient '{recipient_dest}' is on suppression list.")
 
+        # Use industry-specific template as smart baseline, enhanced by AI personalization
+        from app.services.industry_email_templates import IndustryEmailTemplates
+        ind_subject, ind_body = IndustryEmailTemplates.generate_for_business(
+            business_name=lead.business_name,
+            category=lead.category or "",
+            city=lead.city or "",
+            recipient_name=f"{lead.business_name} Team",
+        )
+
         # Invoke personalization agent
         agent = AgentRegistry.get_agent("email_personalization_agent")
         res = await agent.run(
             input_data={
                 "company_name": lead.business_name,
                 "contact_name": lead.business_name + " Team",
-                "pain_points": ["Manual business processes", "Lead capture efficiency"],
-                "offering": "AI Sales & CRM Modernization System",
+                "pain_points": ["Missed customer inquiries", "Manual follow-up delays"],
+                "offering": "AI Lead Response & CRM Automation",
                 "verified_facts": [f"Category: {lead.category}", f"Location: {lead.city}"],
             },
             db=db,
         )
 
-        subject = res.get("subject_line", f"Quick question regarding {lead.business_name}")
-        body = res.get("email_body", "Hi team,\n\nI noticed your great work and wanted to reach out regarding our sales and workflow automation services.")
+        raw_subj = (res.get("subject_line") or "").strip()
+        raw_body = (res.get("email_body") or "").strip()
+        # Use AI output only if it's genuinely tailored (not generic 'processes' fallback)
+        if raw_subj and "processes" not in raw_subj.lower() and len(raw_body) > 80:
+            subject = raw_subj
+            body = raw_body
+        else:
+            subject = ind_subject
+            body = ind_body
 
         approval = OutreachApproval(
             action_type="SEND_EMAIL" if channel.upper() == "EMAIL" else "SEND_WHATSAPP",

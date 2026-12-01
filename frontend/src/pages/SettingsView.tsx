@@ -7,9 +7,14 @@ import {
   Save,
   Zap,
   AlertCircle,
+  Mail,
+  Phone,
+  MessageCircle,
+  User,
 } from 'lucide-react';
+import api from '../services/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8001';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 const API_KEY = import.meta.env.VITE_API_KEY || '';
 
 const SettingsView: React.FC = () => {
@@ -27,16 +32,67 @@ const SettingsView: React.FC = () => {
   const [minScoreCRM, setMinScoreCRM] = useState(60);
   const [emailEnrichment, setEmailEnrichment] = useState(true);
 
+  // Sender Contact Profile (used in every outbound email signature)
+  const [senderName, setSenderName] = useState('Piyush Yadav');
+  const [senderRole, setSenderRole] = useState('Founder & Growth Specialist');
+  const [senderCompany, setSenderCompany] = useState('AutoLead Growth Studio');
+  const [senderEmail, setSenderEmail] = useState('outreach@crm.internal');
+  const [senderPhone, setSenderPhone] = useState('+91 98765 43210');
+  const [senderWhatsapp, setSenderWhatsapp] = useState('+91 98765 43210');
+  const [senderWebsite, setSenderWebsite] = useState('https://autolead.io');
+  const [savingProfile, setSavingProfile] = useState(false);
+
   const [savedMessage, setSavedMessage] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
   const totalWeight = icpFit + businessPain + timingIntent + reachability + evidenceQuality;
 
-  // Load automation settings on mount
+  // Load automation settings & sender profile on mount
   useEffect(() => {
     loadAutomationSettings();
+    loadSenderProfile();
   }, []);
+
+  const loadSenderProfile = async () => {
+    try {
+      const res = await api.get('/automation/sender-profile');
+      if (res.data) {
+        setSenderName(res.data.sender_name || 'Piyush Yadav');
+        setSenderRole(res.data.sender_role || 'Founder & Growth Specialist');
+        setSenderCompany(res.data.sender_company || 'AutoLead Growth Studio');
+        setSenderEmail(res.data.sender_email || 'outreach@crm.internal');
+        setSenderPhone(res.data.sender_phone || '+91 98765 43210');
+        setSenderWhatsapp(res.data.sender_whatsapp || '+91 98765 43210');
+        setSenderWebsite(res.data.sender_website || 'https://autolead.io');
+      }
+    } catch (error) {
+      console.error('Failed to load sender profile:', error);
+    }
+  };
+
+  const saveSenderProfile = async () => {
+    setSavingProfile(true);
+    setErrorMessage('');
+    try {
+      await api.put('/automation/sender-profile', {
+        sender_name: senderName,
+        sender_role: senderRole,
+        sender_company: senderCompany,
+        sender_email: senderEmail,
+        sender_phone: senderPhone,
+        sender_whatsapp: senderWhatsapp,
+        sender_website: senderWebsite,
+      });
+      setSavedMessage(true);
+      setTimeout(() => setSavedMessage(false), 3000);
+    } catch (error) {
+      setErrorMessage('Failed to save sender contact profile');
+      console.error('Error saving sender profile:', error);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const loadAutomationSettings = async () => {
     try {
@@ -137,6 +193,114 @@ const SettingsView: React.FC = () => {
           <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Settings updated successfully.
         </div>
       )}
+
+      {/* Outreach Sender Contact Card (WhatsApp, Phone, Email) */}
+      <div className="bg-white border rounded-lg p-6 shadow-sm space-y-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <User className="w-4 h-4 text-emerald-600" />
+              Outreach Sender Contact Card (Included in Every Email)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Configure your WhatsApp, Phone, and Email details. Every automated client email will include 1-click contact buttons for these details.
+            </p>
+          </div>
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+            Live in Emails
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Your Name</label>
+            <input
+              type="text"
+              value={senderName}
+              onChange={(e) => setSenderName(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="e.g. Piyush Yadav"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Your Role / Title</label>
+            <input
+              type="text"
+              value={senderRole}
+              onChange={(e) => setSenderRole(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="e.g. Founder & Growth Specialist"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Company / Brand Name</label>
+            <input
+              type="text"
+              value={senderCompany}
+              onChange={(e) => setSenderCompany(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="e.g. AutoLead Growth Studio"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp Number
+            </label>
+            <input
+              type="text"
+              value={senderWhatsapp}
+              onChange={(e) => setSenderWhatsapp(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              placeholder="e.g. +91 98765 43210"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+              <Phone className="w-3.5 h-3.5 text-blue-600" /> Direct Phone Number
+            </label>
+            <input
+              type="text"
+              value={senderPhone}
+              onChange={(e) => setSenderPhone(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="e.g. +91 98765 43210"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+              <Mail className="w-3.5 h-3.5 text-indigo-600" /> Contact / Reply Email
+            </label>
+            <input
+              type="email"
+              value={senderEmail}
+              onChange={(e) => setSenderEmail(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              placeholder="e.g. hello@yourdomain.com"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block font-semibold text-slate-700 mb-1">Website URL</label>
+            <input
+              type="text"
+              value={senderWebsite}
+              onChange={(e) => setSenderWebsite(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="https://yourdomain.com"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-slate-100">
+          <button
+            onClick={saveSenderProfile}
+            disabled={savingProfile}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-md text-xs font-semibold shadow-sm transition-colors"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingProfile ? 'Saving...' : 'Save Sender Contact Card'}
+          </button>
+        </div>
+      </div>
 
       {/* ICP Scoring Weights Card */}
       <div className="bg-white border rounded-lg p-6 shadow-sm space-y-5">

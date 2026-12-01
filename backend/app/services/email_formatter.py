@@ -83,22 +83,60 @@ class EmailFormatter:
         cls,
         body_content: str,
         subject: str = "",
-        sender_name: str = "Growth & Partnerships Team",
+        sender_name: str = "Piyush Yadav",
+        sender_role: str = "Founder & Growth Specialist",
         sender_email: str = "outreach@crm.internal",
-        company_brand: str = "Growth Automation Partners",
+        sender_phone: str = "+91 98765 43210",
+        sender_whatsapp: str = "+91 98765 43210",
+        sender_website: str = "https://autolead.io",
+        company_brand: str = "AutoLead Growth Studio",
         cta_text: Optional[str] = None,
         cta_url: Optional[str] = None,
         unsubscribe_url: Optional[str] = None,
     ) -> str:
-        """Wrap an outreach message in a clean, responsive, executive-grade HTML email layout."""
+        """Wrap an outreach message in a clean, responsive, executive-grade HTML email layout with WhatsApp, Phone & Email contact card."""
         if cls._is_full_html_document(body_content):
             return body_content
 
         formatted_body = cls._format_body_blocks(body_content)
         safe_subject = html.escape(subject or "Quick Question")
-        safe_sender_name = html.escape(sender_name)
-        safe_sender_email = html.escape(sender_email)
-        safe_brand = html.escape(company_brand)
+        safe_sender_name = html.escape(sender_name or "Piyush Yadav")
+        safe_sender_role = html.escape(sender_role or "Founder & Growth Specialist")
+        safe_sender_email = html.escape(sender_email or "outreach@crm.internal")
+        safe_sender_phone = html.escape(sender_phone or "")
+        safe_sender_whatsapp = html.escape(sender_whatsapp or "")
+        safe_sender_website = html.escape(sender_website or "")
+        safe_brand = html.escape(company_brand or "AutoLead Growth Studio")
+
+        wa_digits = re.sub(r"[^\d]", "", sender_whatsapp or "")
+        phone_digits = re.sub(r"[^\d+]", "", sender_phone or "")
+
+        contact_pills = []
+        if wa_digits:
+            contact_pills.append(
+                f'<a href="https://wa.me/{wa_digits}" target="_blank" '
+                f'style="display: inline-block; margin: 4px 8px 4px 0; padding: 7px 14px; background-color: #16a34a; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 600; border-radius: 6px;">'
+                f'&#128172; WhatsApp: {safe_sender_whatsapp}</a>'
+            )
+        if phone_digits:
+            contact_pills.append(
+                f'<a href="tel:{phone_digits}" '
+                f'style="display: inline-block; margin: 4px 8px 4px 0; padding: 7px 14px; background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; text-decoration: none; font-size: 12px; font-weight: 600; border-radius: 6px;">'
+                f'&#128222; Call: {safe_sender_phone}</a>'
+            )
+        if safe_sender_email:
+            contact_pills.append(
+                f'<a href="mailto:{safe_sender_email}" '
+                f'style="display: inline-block; margin: 4px 0 4px 0; padding: 7px 14px; background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; text-decoration: none; font-size: 12px; font-weight: 600; border-radius: 6px;">'
+                f'&#9993; {safe_sender_email}</a>'
+            )
+
+        contact_bar_html = "".join(contact_pills)
+        website_html = (
+            f' &middot; <a href="{safe_sender_website}" target="_blank" style="color: #4f46e5; text-decoration: none;">{safe_sender_website}</a>'
+            if safe_sender_website
+            else ""
+        )
 
         cta_block = ""
         if cta_text and cta_url:
@@ -140,23 +178,23 @@ class EmailFormatter:
 
           <!-- Main Content -->
           <tr>
-            <td style="padding: 32px 34px 24px 34px;">
+            <td style="padding: 32px 34px 20px 34px;">
               {formatted_body}
               {cta_block}
             </td>
           </tr>
 
-          <!-- Signature Block -->
+          <!-- Signature & Direct Contact Card -->
           <tr>
-            <td style="padding: 0 34px 28px 34px;">
+            <td style="padding: 0 34px 26px 34px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top: 1px solid #e2e8f0; padding-top: 18px;">
                 <tr>
                   <td>
-                    <p style="margin: 0 0 2px 0; font-size: 14px; font-weight: 700; color: #0f172a;">{safe_sender_name}</p>
-                    <p style="margin: 0 0 2px 0; font-size: 13px; color: #475569;">{safe_brand}</p>
-                    <p style="margin: 0; font-size: 12px; color: #4f46e5;">
-                      <a href="mailto:{safe_sender_email}" style="color: #4f46e5; text-decoration: none;">{safe_sender_email}</a>
-                    </p>
+                    <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">{safe_sender_name}</p>
+                    <p style="margin: 0 0 10px 0; font-size: 13px; color: #475569;">{safe_sender_role} &middot; <strong style="color: #1e293b;">{safe_brand}</strong>{website_html}</p>
+                    <div style="margin-top: 8px;">
+                      {contact_bar_html}
+                    </div>
                   </td>
                 </tr>
               </table>

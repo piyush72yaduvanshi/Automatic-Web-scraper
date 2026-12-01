@@ -184,10 +184,19 @@ class SequenceEngineService:
 
             # Resolve personalization context from BusinessLead / Contact
             ctx = cls._resolve_template_context(m.recipient_email, db)
-            rendered_subject = cls._render_template(
-                step.subject_template or f"Step {step.step_number} Follow-up", ctx
-            )
-            rendered_body = cls._render_template(step.body_template, ctx)
+            if step.step_number == 1 and step.channel == "EMAIL" and ctx.get("category"):
+                from app.services.industry_email_templates import IndustryEmailTemplates
+                rendered_subject, rendered_body = IndustryEmailTemplates.generate_for_business(
+                    business_name=ctx.get("company_name", "your team"),
+                    category=ctx.get("category", ""),
+                    city=ctx.get("city", "your area"),
+                    recipient_name=ctx.get("first_name", ""),
+                )
+            else:
+                rendered_subject = cls._render_template(
+                    step.subject_template or f"Step {step.step_number} Follow-up", ctx
+                )
+                rendered_body = cls._render_template(step.body_template, ctx)
 
             # Prevent duplicate active OutreachApproval for same recipient + subject
             existing_approval = db.query(OutreachApproval).filter(
@@ -265,6 +274,7 @@ class SequenceEngineService:
             "company_name": "your team",
             "first_name": "there",
             "city": "your area",
+            "category": "",
             "recipient_name": "Valued Prospect",
         }
 
@@ -276,6 +286,7 @@ class SequenceEngineService:
         if lc and lc.lead:
             lead = lc.lead
             ctx["lead_id"] = lead.id
+            ctx["category"] = lead.category or ""
             if lead.business_name:
                 ctx["company_name"] = lead.business_name
                 ctx["recipient_name"] = f"{lead.business_name} Team"

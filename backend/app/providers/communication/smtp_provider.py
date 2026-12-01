@@ -105,22 +105,48 @@ class SMTPProvider:
         tracking_token: Optional[str] = None,
         personalized_image_url: Optional[str] = None,
         custom_headers: Optional[Dict[str, str]] = None,
+        sender_profile: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """
         Sends an email via SMTP.
         If SMTP credentials are not configured, runs in safe simulation mode.
         """
-        sender = from_email or settings.SMTP_FROM_EMAIL or settings.SMTP_USER or "outreach@crm.internal"
+        if sender_profile is None:
+            try:
+                from app.core.database import SessionLocal
+                from app.services.automation_settings_service import AutomationSettingsService
+                _db = SessionLocal()
+                try:
+                    sender_profile = AutomationSettingsService.get_sender_profile(_db)
+                finally:
+                    _db.close()
+            except Exception:
+                sender_profile = {}
+
+        profile = sender_profile or {}
+        sender = (
+            from_email
+            or profile.get("sender_email")
+            or settings.SMTP_FROM_EMAIL
+            or settings.SMTP_USER
+            or "outreach@crm.internal"
+        )
         token = tracking_token or cls.generate_tracking_token()
         message_id = cls.generate_message_id()
 
         from app.services.email_formatter import EmailFormatter
 
-        # Wrap raw/partial content in responsive executive HTML layout
+        # Wrap raw/partial content in responsive executive HTML layout with WhatsApp/Phone/Email
         formatted_html = EmailFormatter.wrap_professional_html(
             body_content=body_html,
             subject=subject,
+            sender_name=profile.get("sender_name", "Piyush Yadav"),
+            sender_role=profile.get("sender_role", "Founder & Growth Specialist"),
+            company_brand=profile.get("sender_company", "AutoLead Growth Studio"),
             sender_email=sender,
+            sender_phone=profile.get("sender_phone", "+91 98765 43210"),
+            sender_whatsapp=profile.get("sender_whatsapp", "+91 98765 43210"),
+            sender_website=profile.get("sender_website", "https://autolead.io"),
         )
 
         # Inject tracking pixel and personalized image
@@ -129,10 +155,18 @@ class SMTPProvider:
             tracking_token=token,
             personalized_image_url=personalized_image_url,
         )
-        plain_text = (
+        base_plain = (
             EmailFormatter.html_to_plain_text(body_text or body_html)
             or "Please view this email in an HTML-compatible client."
         )
+        sig_lines = [
+            "",
+            "---",
+            f"{profile.get('sender_name', 'Piyush Yadav')} | {profile.get('sender_role', 'Founder & Growth Specialist')}",
+            f"{profile.get('sender_company', 'AutoLead Growth Studio')}",
+            f"WhatsApp: {profile.get('sender_whatsapp', '+91 98765 43210')} | Phone: {profile.get('sender_phone', '+91 98765 43210')} | Email: {sender}",
+        ]
+        plain_text = base_plain + "\n".join(sig_lines)
 
         if not cls.is_configured():
             logger.info(

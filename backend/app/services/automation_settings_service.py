@@ -58,3 +58,49 @@ class AutomationSettingsService:
     def get_batch_size(cls, db: Session) -> int:
         """Get bulk processing batch size."""
         return cls.get_setting('bulk_processing_batch_size', db, 50)
+
+    @classmethod
+    def get_sender_profile(cls, db: Session) -> dict:
+        """Get configurable sender contact details (WhatsApp, Phone, Email, Brand) for outreach."""
+        return {
+            "sender_name": cls.get_setting("sender_name", db, "Piyush Yadav"),
+            "sender_role": cls.get_setting("sender_role", db, "Founder & Growth Specialist"),
+            "sender_company": cls.get_setting("sender_company", db, "AutoLead Growth Studio"),
+            "sender_email": cls.get_setting("sender_email", db, "outreach@crm.internal"),
+            "sender_phone": cls.get_setting("sender_phone", db, "+91 98765 43210"),
+            "sender_whatsapp": cls.get_setting("sender_whatsapp", db, "+91 98765 43210"),
+            "sender_website": cls.get_setting("sender_website", db, "https://autolead.io"),
+        }
+
+    @classmethod
+    def update_sender_profile(cls, data: dict, db: Session) -> dict:
+        """Upsert sender contact profile keys into AutomationSettings."""
+        from datetime import datetime
+
+        allowed_keys = {
+            "sender_name": "Sender display name in outreach email signature",
+            "sender_role": "Sender title/role in outreach email signature",
+            "sender_company": "Sender company/agency name",
+            "sender_email": "Reply-to / contact email shown in signature",
+            "sender_phone": "Direct phone number shown in outreach emails",
+            "sender_whatsapp": "WhatsApp number for 1-click wa.me button in emails",
+            "sender_website": "Company website URL",
+        }
+        for key, desc in allowed_keys.items():
+            if key in data and data[key] is not None:
+                val = str(data[key]).strip()
+                existing = db.query(AutomationSettings).filter(AutomationSettings.setting_key == key).first()
+                if existing:
+                    existing.setting_value = val
+                    existing.updated_at = datetime.utcnow()
+                else:
+                    db.add(
+                        AutomationSettings(
+                            setting_key=key,
+                            setting_value=val,
+                            data_type="string",
+                            description=desc,
+                        )
+                    )
+        db.commit()
+        return cls.get_sender_profile(db)

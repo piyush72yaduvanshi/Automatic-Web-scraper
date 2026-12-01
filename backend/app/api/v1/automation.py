@@ -65,6 +65,22 @@ def update_automation_setting(
     return {"success": True, "setting_key": setting_key, "new_value": setting.setting_value}
 
 
+@router.get("/sender-profile")
+def get_sender_profile(db: Session = Depends(get_db)):
+    """Get configurable sender contact details (WhatsApp, Phone, Email, Brand) used in outreach emails."""
+    return AutomationSettingsService.get_sender_profile(db)
+
+
+@router.put("/sender-profile")
+def update_sender_profile(
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+):
+    """Update sender contact details (WhatsApp, Phone, Email, Brand) from Admin Panel."""
+    profile = AutomationSettingsService.update_sender_profile(payload, db)
+    return {"success": True, "profile": profile}
+
+
 @router.get("/status")
 def get_automation_status(db: Session = Depends(get_db)):
     """Get current automation status summary."""
