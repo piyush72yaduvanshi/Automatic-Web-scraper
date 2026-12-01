@@ -108,6 +108,154 @@ class DiscoveryService:
         return job
     
     @staticmethod
+    async def _enrich_qualify_and_persist(
+        db: Session,
+        b_data: Dict[str, Any],
+        enricher: MultiSourceEnricher,
+        custom_ai_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Enrich a scraped business candidate, evaluate qualification BEFORE saving,
+        and ONLY persist leads that pass the qualification gate.
+        """
+        from urllib.parse import urlparse
+        from app.services.email_verifier import EmailVerifierService
+        from app.services.automation_settings_service import AutomationSettingsService
+        from app.services.lead_automation_orchestrator import LeadAutomationOrchestrator
+
+        business_name = b_data.get("business_name", "Unknown")
+        website = (b_data.get("website") or "").strip()
+        phone = (b_data.get("phone") or "").strip()
+
+        SOCIAL_OR_DIR = (
+            "instagram.com", "facebook.com", "linkedin.com", "twitter.com", "x.com",
+            "youtube.com", "justdial.com", "practo.com", "wa.me", "whatsapp.com", "google.com"
+        )
+        has_real_website = bool(
+            website and not any(sd in website.lower() for sd in SOCIAL_OR_DIR)
+        )
+
+        # 1. Run multi-source enrichment BEFORE persisting to DB
+        enriched: Dict[str, Any] = {}
+        try:
+            enriched = await enricher.enrich_lead(
+                business_name=business_name,
+                website=website,
+                category=b_data.get("category"),
+                city=b_data.get("city"),
+                state=b_data.get("state"),
+                existing_phone=phone,
+                custom_ai_key=custom_ai_key,
+            )
+        except Exception as e:
+            print(f"Pre-qualification enrichment notice for {business_name}: {e}")
+
+        # 2. Merge & sanitize all discovered emails (discovery + enrichment)
+        valid_emails: List[Dict[str, Any]] = []
+        seen_emails = set()
+        for src_list in (b_data.get("emails", []), enriched.get("emails", [])):
+            for item in src_list:
+                raw_e = item.get("email") if isinstance(item, dict) else str(item)
+                clean_e = EmailVerifierService.sanitize_email(raw_e)
+                if clean_e and clean_e not in seen_emails:
+                    seen_emails.add(clean_e)
+                    valid_emails.append(
+                        item if isinstance(item, dict) else {"email": clean_e, "source_url": "discovery"}
+                    )
+                    valid_emails[-1]["email"] = clean_e
+
+        # 3. Fast DNS MX pattern check if website is real & no email found yet
+        if not valid_emails and has_real_website:
+            parsed_url = website if "://" in website else f"https://{website}"
+            domain = (urlparse(parsed_url).hostname or "").lower().replace("www.", "")
+            if domain and "." in domain:
+                for prefix in ("info", "contact", "hello"):
+                    candidate_email = f"{prefix}@{domain}"
+                    v = EmailVerifierService.verify_email(candidate_email)
+                    if v.get("is_valid"):
+                        valid_emails.append({
+                            "email": candidate_email,
+                            "source_url": "pattern_mx_verified",
+                            "verification_status": "mx_verified",
+                        })
+                        break
+
+        phones = list(enriched.get("phones", []))
+        if phone and not phones:
+            phones.append({"original": phone, "normalized": phone})
+        socials = list(b_data.get("social_profiles", [])) + list(enriched.get("social_profiles", []))
+
+        # 4. Score candidate against qualification gate
+        score = 0
+        if valid_emails:
+            score += 45
+        if has_real_website:
+            score += 25
+        if phones or phone:
+            score += 15
+        if socials:
+            score += 10
+        if b_data.get("category") or b_data.get("city"):
+            score += 5
+
+        min_score = AutomationSettingsService.get_min_score_for_crm(db)
+        if not valid_emails or score < min_score:
+            reason = "No reachable email found" if not valid_emails else f"Score {score} < {min_score}"
+            return {
+                "qualified": False,
+                "business_name": business_name,
+                "score": score,
+                "reason": reason,
+            }
+
+        # 5. Qualified! Persist lead & enrichment data
+        lead = await LeadService.create_or_update_lead(db, b_data)
+        lead.qualification_score = float(score)
+        lead.qualification_status = "Qualified"
+        db.commit()
+
+        LeadService.add_enrichment_data(db, lead.id, {
+            "emails": valid_emails,
+            "phones": phones,
+            "social_profiles": socials,
+            "source_evidence": enriched.get("source_evidence", []),
+            "summary": enriched.get("summary"),
+        })
+
+        try:
+            WebhookService.dispatch("lead.discovered", {
+                "lead_id": str(lead.id),
+                "business_name": lead.business_name,
+                "category": lead.category,
+                "website": lead.website,
+                "phone": lead.phone,
+                "city": lead.city,
+                "state": lead.state,
+                "country": lead.country,
+                "source": lead.source_provider,
+                "qualification_score": score,
+            })
+        except Exception as we:
+            print(f"Webhook dispatch notice: {we}")
+
+        auto_res = None
+        try:
+            auto_res = await LeadAutomationOrchestrator.process_single_lead(str(lead.id), db)
+        except Exception as auto_err:
+            print(f"Auto-outreach pipeline error for {lead.business_name}: {auto_err}")
+
+        return {
+            "qualified": True,
+            "lead": lead,
+            "score": score,
+            "emails": valid_emails,
+            "phones": phones,
+            "social_profiles": socials,
+            "enriched": enriched,
+            "automation": auto_res,
+        }
+
+    @staticmethod
     async def execute_job(db: Session, job_id: UUID, custom_ai_key: Optional[str] = None) -> DiscoveryJob:
         """
         Execute a discovery job using multi-source discovery & multi-source enrichment.
@@ -145,58 +293,16 @@ class DiscoveryService:
             total_enriched = 0
             
             for b_data in businesses:
-                lead = await LeadService.create_or_update_lead(db, b_data)
-                
-                # Dispatch real-time outbound webhook to external subscribers (e.g. PHP CRM)
-                try:
-                    WebhookService.dispatch("lead.discovered", {
-                        "lead_id": str(lead.id),
-                        "business_name": lead.business_name,
-                        "category": lead.category,
-                        "website": lead.website,
-                        "phone": lead.phone,
-                        "city": lead.city,
-                        "state": lead.state,
-                        "country": lead.country,
-                        "source": lead.source_provider,
-                    })
-                except Exception as we:
-                    print(f"Webhook dispatch notice: {we}")
-                
-                # If discovery provider already extracted direct emails/socials (e.g. LocalMapsScraper)
-                if b_data.get("emails") or b_data.get("social_profiles"):
-                    LeadService.add_enrichment_data(db, lead.id, {
-                        "emails": b_data.get("emails", []),
-                        "social_profiles": b_data.get("social_profiles", []),
-                        "phones": [],
-                    })
-                
-                try:
-                    enriched_data = await enricher.enrich_lead(
-                        business_name=lead.business_name,
-                        website=lead.website,
-                        category=lead.category,
-                        city=lead.city,
-                        state=lead.state,
-                        existing_phone=b_data.get("phone"),
-                        custom_ai_key=custom_ai_key,
-                    )
-                    
-                    if enriched_data.get("emails") or enriched_data.get("phones") or enriched_data.get("social_profiles"):
-                        LeadService.add_enrichment_data(db, lead.id, enriched_data)
-                        total_enriched += 1
-                        # Incrementally update count so /jobs shows live progress
-                        job.total_enriched = total_enriched
-                        db.commit()
-                except Exception as e:
-                    print(f"Enrichment error for {lead.business_name}: {e}")
-
-                # Trigger autonomous qualification, CRM conversion & auto-outreach email dispatch
-                try:
-                    from app.services.lead_automation_orchestrator import LeadAutomationOrchestrator
-                    await LeadAutomationOrchestrator.process_single_lead(str(lead.id), db)
-                except Exception as auto_err:
-                    print(f"Auto-outreach pipeline error for {lead.business_name}: {auto_err}")
+                res = await DiscoveryService._enrich_qualify_and_persist(
+                    db=db,
+                    b_data=b_data,
+                    enricher=enricher,
+                    custom_ai_key=custom_ai_key,
+                )
+                if res.get("qualified"):
+                    total_enriched += 1
+                    job.total_enriched = total_enriched
+                    db.commit()
             
             DiscoveryService.update_job_counts(db, job_id, len(businesses), total_enriched)
             job = DiscoveryService.update_job_status(db, job_id, JobStatus.COMPLETED)
@@ -274,65 +380,40 @@ class DiscoveryService:
             enricher = MultiSourceEnricher()
             total_enriched = 0
 
-            # Process candidates and yield each one immediately as it completes
+            # Process candidates: enrich & qualify BEFORE saving; only qualified leads are added!
             for idx, b_data in enumerate(businesses):
                 business_name = b_data.get("business_name", "Unknown")
                 yield sse("status", {
                     "step": "enriching",
                     "current": idx + 1,
                     "total": len(businesses),
-                    "message": f"⚡ Extracting contacts & footprint for [{idx+1}/{len(businesses)}]: {business_name}..."
+                    "message": f"⚡ Qualifying & extracting contacts for [{idx+1}/{len(businesses)}]: {business_name}..."
                 })
 
-                # Create/save lead in DB
-                lead = await LeadService.create_or_update_lead(db, b_data)
-                
-                # Dispatch real-time outbound webhook to external subscribers (e.g. PHP CRM)
                 try:
-                    WebhookService.dispatch("lead.discovered", {
-                        "lead_id": str(lead.id),
-                        "business_name": lead.business_name,
-                        "category": lead.category,
-                        "website": lead.website,
-                        "phone": lead.phone,
-                        "city": lead.city,
-                        "state": lead.state,
-                        "country": lead.country,
-                        "source": lead.source_provider,
-                    })
-                except Exception as we:
-                    print(f"Webhook dispatch notice: {we}")
-
-                # Attach direct emails/socials from discovery if present (e.g. LocalMapsScraper)
-                if b_data.get("emails") or b_data.get("social_profiles"):
-                    LeadService.add_enrichment_data(db, lead.id, {
-                        "emails": b_data.get("emails", []),
-                        "social_profiles": b_data.get("social_profiles", []),
-                        "phones": [],
-                    })
-
-                # Enrich via multi-source engine
-                try:
-                    enriched = await enricher.enrich_lead(
-                        business_name=lead.business_name,
-                        website=lead.website,
-                        category=lead.category,
-                        city=lead.city,
-                        state=lead.state,
-                        existing_phone=b_data.get("phone"),
+                    res = await DiscoveryService._enrich_qualify_and_persist(
+                        db=db,
+                        b_data=b_data,
+                        enricher=enricher,
                         custom_ai_key=custom_ai_key,
                     )
 
-                    LeadService.add_enrichment_data(db, lead.id, enriched)
+                    if not res.get("qualified"):
+                        yield sse("status", {
+                            "step": "skipped",
+                            "message": f"⏭️ Skipped {business_name} — Not qualified (Score: {res.get('score', 0)}/100, {res.get('reason')})"
+                        })
+                        continue
+
+                    lead = res["lead"]
+                    enriched = res.get("enriched", {})
+                    valid_emails = res.get("emails", [])
+                    phones = res.get("phones", [])
+                    socials = res.get("social_profiles", [])
                     total_enriched += 1
 
                     live_job.total_enriched = total_enriched
                     db.commit()
-
-                    # Fetch updated counts and details
-                    email_count = len(enriched.get("emails", []))
-                    phone_count = len(enriched.get("phones", []))
-                    social_count = len(enriched.get("social_profiles", []))
 
                     lead_payload = {
                         "id": str(lead.id),
@@ -345,53 +426,28 @@ class DiscoveryService:
                         "country": lead.country,
                         "website": lead.website,
                         "source_provider": lead.source_provider,
-                        "email_count": email_count,
-                        "phone_count": phone_count,
-                        "social_count": social_count,
-                        "emails": enriched.get("emails", []),
-                        "phones": enriched.get("phones", []),
-                        "social_profiles": enriched.get("social_profiles", []),
-                        "quality_score": enriched.get("quality_score", 60),
+                        "email_count": len(valid_emails),
+                        "phone_count": len(phones),
+                        "social_count": len(socials),
+                        "emails": valid_emails,
+                        "phones": phones,
+                        "social_profiles": socials,
+                        "quality_score": res.get("score", 70),
                         "sources_consulted": enriched.get("sources_consulted", []),
                         "key_people": enriched.get("key_people", []),
+                        "automation": res.get("automation"),
                     }
-
-                    # Trigger autonomous qualification & outreach pipeline
-                    try:
-                        from app.services.lead_automation_orchestrator import LeadAutomationOrchestrator
-                        auto_res = await LeadAutomationOrchestrator.process_single_lead(str(lead.id), db)
-                        lead_payload["automation"] = auto_res
-                    except Exception as auto_err:
-                        print(f"Auto-outreach pipeline error for {lead.business_name}: {auto_err}")
 
                     yield sse("lead_ready", {
                         "lead": lead_payload,
-                        "message": f"✅ Enriched {business_name} ({email_count} emails, {phone_count} phones, {social_count} socials, Score: {enriched.get('quality_score')}%)"
+                        "message": f"✅ Qualified & Added {business_name} (Score: {res.get('score')}/100, {len(valid_emails)} emails, Auto-Outreach Queued)"
                     })
 
                 except Exception as ex:
-                    print(f"Error enriching lead {lead.business_name}: {ex}")
-                    # Still yield discovered lead even if enrichment had partial failure
-                    yield sse("lead_ready", {
-                        "lead": {
-                            "id": str(lead.id),
-                            "business_name": lead.business_name,
-                            "category": lead.category,
-                            "description": lead.description,
-                            "address": lead.address,
-                            "city": lead.city,
-                            "website": lead.website,
-                            "source_provider": lead.source_provider,
-                            "email_count": 0,
-                            "phone_count": 1 if b_data.get("phone") else 0,
-                            "social_count": 0,
-                            "quality_score": 40,
-                            "emails": [],
-                            "phones": [{"normalized": b_data.get("phone")}] if b_data.get("phone") else [],
-                            "social_profiles": [],
-                            "sources_consulted": ["Basic Listing"],
-                        },
-                        "message": f"⚠️ Found basic info for {business_name}"
+                    print(f"Error qualifying candidate {business_name}: {ex}")
+                    yield sse("status", {
+                        "step": "skipped",
+                        "message": f"⚠️ Skipped {business_name} due to error: {str(ex)}"
                     })
 
             # Mark live job completed
