@@ -295,7 +295,118 @@ class OutreachService:
         db.add(approval)
         db.commit()
         db.refresh(approval)
+
+        # Auto-dispatch via Celery & Redis if auto-approve is enabled
+        if channel.upper() == "EMAIL":
+            from app.services.automation_settings_service import AutomationSettingsService
+            if AutomationSettingsService.is_auto_approve_enabled(db):
+                from app.services.email_queue_service import EmailQueueService
+                q_res = EmailQueueService.enqueue_email(
+                    to_email=recipient_dest,
+                    subject=subject,
+                    body_html=body,
+                    body_text=body,
+                    approval_id=str(approval.id),
+                    lead_id=str(lead.id),
+                    db=db,
+                )
+                if q_res.get("queued"):
+                    approval.status = "QUEUED"
+                    db.commit()
+                    db.refresh(approval)
+
         return approval
+
+    @classmethod
+    def auto_dispatch_all_pending(cls, db: Session, delay_step_seconds: int = 2) -> Dict[str, Any]:
+        """Personalize, deduplicate, and auto-enqueue all PENDING email approvals into Celery."""
+        from app.services.sequence_engine_service import SequenceEngineService
+        from app.services.email_queue_service import EmailQueueService
+
+        pending = (
+            db.query(OutreachApproval)
+            .filter(OutreachApproval.status == "PENDING")
+            .order_by(OutreachApproval.created_at.asc())
+            .all()
+        )
+
+        # Track already sent/queued (recipient, subject) pairs to avoid duplicates
+        existing_pairs = set(
+            (r[0].lower().strip(), (r[1] or "").strip())
+            for r in db.query(OutreachApproval.recipient_destination, OutreachApproval.subject)
+            .filter(OutreachApproval.status.in_(["QUEUED", "SENT"]))
+            .all()
+            if r[0]
+        )
+
+        dispatched = 0
+        deduplicated = 0
+        suppressed = 0
+        queued_items = []
+
+        for item in pending:
+            if "EMAIL" not in (item.action_type or "").upper():
+                continue
+
+            dest = (item.recipient_destination or "").strip()
+            if not dest or "@" not in dest:
+                item.status = "REJECTED"
+                item.rejection_reason = "Invalid recipient email"
+                continue
+
+            if cls.is_suppressed(dest, "EMAIL", db):
+                item.status = "REJECTED"
+                item.rejection_reason = "Suppressed recipient"
+                suppressed += 1
+                continue
+
+            # Personalize any remaining {{...}} placeholders
+            ctx = SequenceEngineService._resolve_template_context(dest, db)
+            if ctx.get("lead_id") and not item.lead_id:
+                item.lead_id = ctx["lead_id"]
+            if ctx.get("recipient_name") and (not item.recipient_name or item.recipient_name == "Valued Prospect"):
+                item.recipient_name = ctx["recipient_name"]
+
+            rendered_subject = SequenceEngineService._render_template(item.subject or "Partnership Opportunity", ctx)
+            rendered_body = SequenceEngineService._render_template(item.body_content or "", ctx)
+            item.subject = rendered_subject
+            item.body_content = rendered_body
+
+            pair = (dest.lower(), rendered_subject.strip())
+            if pair in existing_pairs:
+                item.status = "REJECTED"
+                item.rejection_reason = "Deduplicated: already queued or sent to this recipient"
+                deduplicated += 1
+                continue
+
+            existing_pairs.add(pair)
+
+            q_res = EmailQueueService.enqueue_email(
+                to_email=dest,
+                subject=rendered_subject,
+                body_html=rendered_body,
+                body_text=rendered_body,
+                approval_id=str(item.id),
+                lead_id=str(item.lead_id) if item.lead_id else None,
+                campaign_id=str(item.campaign_id) if item.campaign_id else None,
+                delay_seconds=dispatched * delay_step_seconds,
+                db=db,
+            )
+            if q_res.get("queued"):
+                item.status = "QUEUED"
+                item.error_message = None
+                dispatched += 1
+                queued_items.append({"id": str(item.id), "to": dest, "task_id": q_res.get("task_id")})
+
+        db.commit()
+        return {
+            "success": True,
+            "total_pending_scanned": len(pending),
+            "dispatched_to_celery": dispatched,
+            "deduplicated": deduplicated,
+            "suppressed": suppressed,
+            "queued_items": queued_items,
+        }
 
     # -------------------------------------------------------------
     # Campaigns

@@ -46,6 +46,14 @@ def list_approvals(
     ]
 
 
+@router.post("/approvals/send-all-pending")
+def send_all_pending_approvals(
+    db: Session = Depends(get_db),
+):
+    """Automatically personalize, deduplicate, and enqueue all PENDING outreach emails into Celery."""
+    return OutreachService.auto_dispatch_all_pending(db)
+
+
 @router.post("/approvals/{approval_id}/approve")
 @limiter.limit(settings.RATE_LIMIT_OUTREACH)
 async def approve_outreach(

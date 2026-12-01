@@ -13,9 +13,13 @@ from sqlalchemy.orm import Session
 from app.models.campaign import FollowupSequence, FollowupStep, CampaignMember
 from app.models.outreach import OutreachCampaign, OutreachApproval, SuppressionRecord
 from app.models.deliverability import EmailAccount
+from app.models.business_lead import BusinessLead
+from app.models.lead_contact import LeadContact
+from app.models.crm import Contact
 from app.services.compliance_service import ComplianceService
 from app.services.deliverability_service import DeliverabilityService
 from app.services.provider_health_service import ProviderHealthService
+from app.services.automation_settings_service import AutomationSettingsService
 
 logger = logging.getLogger(__name__)
 
@@ -178,17 +182,58 @@ class SequenceEngineService:
                 m.status = "PAUSED"
                 continue
 
-            # All 7 checks cleared: Stage in Human Approval Queue!
+            # Resolve personalization context from BusinessLead / Contact
+            ctx = cls._resolve_template_context(m.recipient_email, db)
+            rendered_subject = cls._render_template(
+                step.subject_template or f"Step {step.step_number} Follow-up", ctx
+            )
+            rendered_body = cls._render_template(step.body_template, ctx)
+
+            # Prevent duplicate active OutreachApproval for same recipient + subject
+            existing_approval = db.query(OutreachApproval).filter(
+                OutreachApproval.recipient_destination == m.recipient_email,
+                OutreachApproval.subject == rendered_subject,
+                OutreachApproval.status.in_(["PENDING", "QUEUED", "SENT"]),
+            ).first()
+            if existing_approval:
+                blocked_count += 1
+                blocked_reasons.append(f"{m.recipient_email}: DUPLICATE_APPROVAL_SKIPPED")
+                continue
+
+            # Stage approval record
             approval = OutreachApproval(
                 action_type="SEND_EMAIL" if step.channel == "EMAIL" else "SEND_WHATSAPP",
                 campaign_id=m.campaign_id,
+                lead_id=ctx.get("lead_id"),
+                recipient_name=ctx.get("recipient_name") or ctx.get("company_name") or "Valued Prospect",
                 recipient_destination=m.recipient_email,
-                subject=step.subject_template or f"Step {step.step_number} Follow-up",
-                body_content=step.body_template,
+                subject=rendered_subject,
+                body_content=rendered_body,
                 evidence_context=f"Sequence: {seq.name} (Step {step.step_number}, Day +{step.delay_days})",
                 status="PENDING",
             )
             db.add(approval)
+            db.flush()
+
+            # Auto-dispatch via Celery & Redis without waiting for manual approval
+            if step.channel == "EMAIL" and AutomationSettingsService.is_auto_approve_enabled(db):
+                try:
+                    from app.services.email_queue_service import EmailQueueService
+                    q_res = EmailQueueService.enqueue_email(
+                        to_email=m.recipient_email,
+                        subject=rendered_subject,
+                        body_html=rendered_body,
+                        body_text=rendered_body,
+                        approval_id=str(approval.id),
+                        lead_id=str(ctx["lead_id"]) if ctx.get("lead_id") else None,
+                        campaign_id=str(m.campaign_id) if m.campaign_id else None,
+                        delay_seconds=staged_count * 2,
+                        db=db,
+                    )
+                    if q_res.get("queued"):
+                        approval.status = "QUEUED"
+                except Exception as q_err:
+                    logger.warning(f"Auto-enqueue failed for {m.recipient_email}: {q_err}")
 
             m.current_step_number = step.step_number
             m.last_step_sent_at = datetime.utcnow()
@@ -210,6 +255,57 @@ class SequenceEngineService:
             "blocked_count": blocked_count,
             "blocked_reasons": blocked_reasons[:10],
         }
+
+    @staticmethod
+    def _resolve_template_context(email: str, db: Session) -> Dict[str, Any]:
+        """Lookup BusinessLead or Contact details by email for template personalization."""
+        clean_email = (email or "").strip().lower()
+        ctx: Dict[str, Any] = {
+            "lead_id": None,
+            "company_name": "your team",
+            "first_name": "there",
+            "city": "your area",
+            "recipient_name": "Valued Prospect",
+        }
+
+        lc = (
+            db.query(LeadContact)
+            .filter(LeadContact.normalized_value == clean_email)
+            .first()
+        )
+        if lc and lc.lead:
+            lead = lc.lead
+            ctx["lead_id"] = lead.id
+            if lead.business_name:
+                ctx["company_name"] = lead.business_name
+                ctx["recipient_name"] = f"{lead.business_name} Team"
+                ctx["first_name"] = f"{lead.business_name} Team"
+            if lead.city:
+                ctx["city"] = lead.city
+            return ctx
+
+        contact = db.query(Contact).filter(Contact.email == clean_email).first()
+        if contact:
+            if contact.first_name:
+                ctx["first_name"] = contact.first_name
+            if contact.company and contact.company.name:
+                ctx["company_name"] = contact.company.name
+                ctx["recipient_name"] = f"{contact.first_name or ''} {contact.last_name or ''}".strip() or contact.company.name
+            if contact.company and getattr(contact.company, "city", None):
+                ctx["city"] = contact.company.city
+
+        return ctx
+
+    @staticmethod
+    def _render_template(template: str, ctx: Dict[str, Any]) -> str:
+        """Substitute {{company_name}}, {{first_name}}, {{city}} placeholders."""
+        if not template:
+            return ""
+        rendered = template
+        rendered = rendered.replace("{{company_name}}", str(ctx.get("company_name") or "your team"))
+        rendered = rendered.replace("{{first_name}}", str(ctx.get("first_name") or "there"))
+        rendered = rendered.replace("{{city}}", str(ctx.get("city") or "your area"))
+        return rendered
 
     @classmethod
     def seed_default_sequences_if_empty(cls, db: Session) -> None:

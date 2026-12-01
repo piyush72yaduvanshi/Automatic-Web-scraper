@@ -20,7 +20,7 @@ import {
 const OutreachApprovals: React.FC = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'approvals' | 'campaigns' | 'suppression'>('approvals');
-  const [statusFilter, setStatusFilter] = useState<string>('PENDING');
+  const [statusFilter, setStatusFilter] = useState<string>('SENT');
 
   // Edit modal state
   const [editingItem, setEditingItem] = useState<OutreachApprovalItem | null>(null);
@@ -74,7 +74,40 @@ const OutreachApprovals: React.FC = () => {
     refetchInterval: 5000,
   });
 
+  // 1b. Fetch all approvals summary counts for live tracking
+  const { data: allApprovals } = useQuery<OutreachApprovalItem[]>({
+    queryKey: ['outreach_approvals_all_summary'],
+    queryFn: async () => {
+      const res = await api.get('/outreach/approvals');
+      return res.data;
+    },
+    refetchInterval: 8000,
+  });
+
+  const sentTotal = (allApprovals || []).filter((a) => a.status === 'SENT').length;
+  const queuedTotal = (allApprovals || []).filter((a) => a.status === 'QUEUED').length;
+  const pendingTotal = (allApprovals || []).filter((a) => a.status === 'PENDING').length;
+  const failedTotal = (allApprovals || []).filter((a) => a.status === 'FAILED').length;
+
   // Mutations
+  const sendAllPendingMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.post('/outreach/approvals/send-all-pending');
+      return res.data;
+    },
+    onSuccess: (data: any) => {
+      refetchQueue();
+      queryClient.invalidateQueries({ queryKey: ['outreach_approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['outreach_approvals_all_summary'] });
+      alert(
+        `Dispatched ${data.dispatched_to_celery || 0} emails to Celery Queue! (Deduplicated: ${data.deduplicated || 0})`
+      );
+    },
+    onError: (err: any) => {
+      alert(`Auto-send failed: ${err.response?.data?.detail || err.message}`);
+    },
+  });
+
   const retryFailedMutation = useMutation({
     mutationFn: async () => {
       const res = await api.post('/email-queue/retry-failed');
@@ -141,10 +174,10 @@ const OutreachApprovals: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Send className="w-6 h-6 text-blue-600" />
-            Outreach Campaigns & Human Approval Queue
+            Automated Outreach &amp; Delivery Tracker
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Strict human-in-the-loop safeguards. AI generates drafts; real external sending requires your review.
+            AI personalizes and dispatches outreach automatically via Celery &amp; Redis without waiting for manual approval.
           </p>
         </div>
 
@@ -198,19 +231,35 @@ const OutreachApprovals: React.FC = () => {
                 Asynchronous rate-limited sending with exponential backoff retries (5 attempts) to prevent SMTP throttling.
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
-                <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  In Queue (Waiting): <strong className="text-amber-400">{queueMetrics?.counts?.waiting || 0}</strong>
+                <span className="bg-emerald-500/15 px-2.5 py-1 rounded border border-emerald-500/30 text-emerald-300">
+                  Total Sent: <strong className="text-emerald-400">{sentTotal}</strong>
+                </span>
+                <span className="bg-cyan-500/15 px-2.5 py-1 rounded border border-cyan-500/30 text-cyan-300">
+                  Queued / Sending: <strong className="text-cyan-400">{queuedTotal}</strong>
+                </span>
+                <span className="bg-slate-800/80 px-2.5 py-1 rounded border border-slate-700/80 text-slate-300">
+                  Pending: <strong className="text-amber-400">{pendingTotal}</strong>
+                </span>
+                <span className="bg-slate-800/80 px-2.5 py-1 rounded border border-slate-700/80 text-slate-300">
+                  Failed: <strong className="text-rose-400">{failedTotal}</strong>
                 </span>
                 <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Total In-Flight: <strong className="text-blue-400">{queueMetrics?.total_in_flight || 0}</strong>
-                </span>
-                <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700/80 text-slate-300">
-                  Engine: <strong className="text-emerald-400">Celery + Redis</strong>
+                  Redis Waiting: <strong className="text-amber-400">{queueMetrics?.counts?.waiting || 0}</strong>
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+              {pendingTotal > 0 && (
+                <button
+                  onClick={() => sendAllPendingMutation.mutate()}
+                  disabled={sendAllPendingMutation.isPending}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+                >
+                  <Send className={`w-3.5 h-3.5 ${sendAllPendingMutation.isPending ? 'animate-pulse' : ''}`} />
+                  Auto-Send All Pending ({pendingTotal})
+                </button>
+              )}
               <a
                 href="http://localhost:8025"
                 target="_blank"
@@ -223,7 +272,7 @@ const OutreachApprovals: React.FC = () => {
               </a>
               <button
                 onClick={() => retryFailedMutation.mutate()}
-                disabled={retryFailedMutation.isPending || (queueMetrics?.counts?.failed || 0) === 0}
+                disabled={retryFailedMutation.isPending || ((queueMetrics?.counts?.failed || 0) === 0 && failedTotal === 0)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-sm transition"
               >
                 <RotateCcw className={`w-3.5 h-3.5 ${retryFailedMutation.isPending ? 'animate-spin' : ''}`} />
