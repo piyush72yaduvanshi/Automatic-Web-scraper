@@ -63,84 +63,32 @@ def list_leads(
     }
 
 
-EXPORT_HEADERS = [
-    "business_name",
-    "category",
-    "primary_phone",
-    "all_phones",
-    "primary_email",
-    "all_emails",
-    "website",
-    "linkedin",
-    "instagram",
-    "facebook",
-    "twitter_x",
-    "address",
-    "city",
-    "state",
-    "country",
-    "source_provider",
-    "created_at",
-]
+def _stream_export(fmt: str, rows: list, filename_prefix: str = "leads_export"):
+    """Stream CSV (UTF-8 BOM), real XLSX, or Landscape PDF from backend."""
+    from app.services.lead_export_service import LeadExportService
 
-
-def _build_lead_export_rows(
-    db: Session,
-    search: Optional[str] = None,
-    category: Optional[str] = None,
-    city: Optional[str] = None,
-    has_email: Optional[bool] = None,
-    has_phone: Optional[bool] = None,
-) -> list:
-    """Build normalized rows for CSV and Excel lead exports."""
-    from app.models.lead_contact import LeadContact, ContactType
-    from app.models.lead_social_profile import LeadSocialProfile, SocialPlatform
-
-    leads, _ = LeadService.list_leads(
-        db,
-        skip=0,
-        limit=10000,
-        search=search,
-        category=category,
-        city=city,
-        has_email=has_email,
-        has_phone=has_phone,
-    )
-
-    rows = []
-    for lead_dict in leads:
-        lead_id = lead_dict["id"]
-        contacts = db.query(LeadContact).filter(LeadContact.lead_id == lead_id).all()
-        socials = db.query(LeadSocialProfile).filter(LeadSocialProfile.lead_id == lead_id).all()
-
-        phones = [c.normalized_value or c.original_value for c in contacts if c.contact_type == ContactType.PHONE]
-        emails = [c.normalized_value or c.original_value for c in contacts if c.contact_type == ContactType.EMAIL]
-
-        linkedin = next((s.profile_url for s in socials if s.platform == SocialPlatform.LINKEDIN), "")
-        instagram = next((s.profile_url for s in socials if s.platform == SocialPlatform.INSTAGRAM), "")
-        facebook = next((s.profile_url for s in socials if s.platform == SocialPlatform.FACEBOOK), "")
-        twitter_x = next((s.profile_url for s in socials if s.platform == SocialPlatform.X), "")
-
-        rows.append([
-            lead_dict.get("business_name", ""),
-            lead_dict.get("category", ""),
-            phones[0] if phones else "",
-            ", ".join(phones),
-            emails[0] if emails else "",
-            ", ".join(emails),
-            lead_dict.get("website", ""),
-            linkedin,
-            instagram,
-            facebook,
-            twitter_x,
-            lead_dict.get("address", ""),
-            lead_dict.get("city", ""),
-            lead_dict.get("state", ""),
-            lead_dict.get("country", ""),
-            lead_dict.get("source_provider", ""),
-            str(lead_dict.get("created_at", "")),
-        ])
-    return rows
+    fmt_clean = (fmt or "csv").lower()
+    if fmt_clean in ("excel", "xlsx"):
+        data = LeadExportService.to_excel_bytes(rows)
+        return StreamingResponse(
+            io.BytesIO(data),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename={filename_prefix}.xlsx"},
+        )
+    elif fmt_clean == "pdf":
+        data = LeadExportService.to_pdf_bytes(rows)
+        return StreamingResponse(
+            io.BytesIO(data),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename_prefix}.pdf"},
+        )
+    else:
+        data = LeadExportService.to_csv_bytes(rows)
+        return StreamingResponse(
+            io.BytesIO(data),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename={filename_prefix}.csv"},
+        )
 
 
 @router.get("/export/csv")
@@ -152,21 +100,10 @@ def export_leads_csv(
     has_phone: Optional[bool] = None,
     db: Session = Depends(get_db),
 ):
-    """Export filtered leads to CSV with complete contacts and social footprints."""
-    rows = _build_lead_export_rows(db, search, category, city, has_email, has_phone)
-
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(EXPORT_HEADERS)
-    for row in rows:
-        writer.writerow(row)
-
-    output.seek(0)
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=leads_export.csv"},
-    )
+    """Export filtered leads to UTF-8 BOM CSV."""
+    from app.services.lead_export_service import LeadExportService
+    rows = LeadExportService.build_rows(db, search=search, category=category, city=city, has_email=has_email, has_phone=has_phone)
+    return _stream_export("csv", rows)
 
 
 @router.get("/export/excel")
@@ -179,41 +116,37 @@ def export_leads_excel(
     db: Session = Depends(get_db),
 ):
     """Export filtered leads to a formatted Excel (.xlsx) workbook."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment
+    from app.services.lead_export_service import LeadExportService
+    rows = LeadExportService.build_rows(db, search=search, category=category, city=city, has_email=has_email, has_phone=has_phone)
+    return _stream_export("excel", rows)
 
-    rows = _build_lead_export_rows(db, search, category, city, has_email, has_phone)
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Qualified Leads"
+@router.get("/export/pdf")
+def export_leads_pdf(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    city: Optional[str] = None,
+    has_email: Optional[bool] = None,
+    has_phone: Optional[bool] = None,
+    db: Session = Depends(get_db),
+):
+    """Export filtered leads to a formatted Landscape PDF report."""
+    from app.services.lead_export_service import LeadExportService
+    rows = LeadExportService.build_rows(db, search=search, category=category, city=city, has_email=has_email, has_phone=has_phone)
+    return _stream_export("pdf", rows)
 
-    header_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
-    header_font = Font(bold=True, color="FFFFFF", size=11)
 
-    ws.append([h.replace("_", " ").title() for h in EXPORT_HEADERS])
-    for cell in ws[1]:
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = Alignment(horizontal="left", vertical="center")
-
-    for row in rows:
-        ws.append(row)
-
-    ws.freeze_panes = "A2"
-    for col in ws.columns:
-        max_len = max((len(str(c.value or "")) for c in col), default=12)
-        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 4, 14), 48)
-
-    excel_buffer = io.BytesIO()
-    wb.save(excel_buffer)
-    excel_buffer.seek(0)
-
-    return StreamingResponse(
-        excel_buffer,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": "attachment; filename=leads_export.xlsx"},
-    )
+@router.post("/export/batch")
+def export_leads_batch(
+    payload: dict,
+    format: str = Query("csv", description="Export format: csv, excel, or pdf"),
+    db: Session = Depends(get_db),
+):
+    """Export a specific list of lead IDs (e.g. from Live Discovery Scan) via backend."""
+    from app.services.lead_export_service import LeadExportService
+    lead_ids = payload.get("lead_ids") or []
+    rows = LeadExportService.build_rows(db, lead_ids=lead_ids)
+    return _stream_export(format, rows, filename_prefix="discovered_leads")
 
 
 @router.post("/verify-email")

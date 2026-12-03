@@ -22,6 +22,7 @@ import {
 import { useCreateJob } from '../hooks/useJobs';
 import { useLeads } from '../hooks/useLeads';
 import { DiscoveryJobCreate, LiveScannedLead } from '../types';
+import api from '../services/api';
 
 const Discovery = () => {
   const navigate = useNavigate();
@@ -239,100 +240,29 @@ const Discovery = () => {
     }
   };
 
-  // Export Scanned Leads to CSV
-  const handleExportScanned = () => {
+  // Download Scanned Leads directly from Backend (CSV / Excel .xlsx / PDF)
+  const handleExportScanned = async (format: 'csv' | 'excel' | 'pdf') => {
     if (scannedLeads.length === 0) return;
-    const headers = [
-      'Business Name',
-      'Category',
-      'Quality Score',
-      'City',
-      'Address',
-      'Website',
-      'Emails',
-      'Phones',
-      'Socials',
-      'Key People',
-      'Sources Consulted',
-    ];
-
-    const rows = scannedLeads.map((l) => [
-      `"${l.business_name || ''}"`,
-      `"${l.category || ''}"`,
-      l.quality_score || 0,
-      `"${l.city || ''}"`,
-      `"${(l.address || '').replace(/"/g, '""')}"`,
-      `"${l.website || ''}"`,
-      `"${l.emails.map((e) => e.email).join(', ')}"`,
-      `"${l.phones.map((p) => p.normalized || p.original).join(', ')}"`,
-      `"${l.social_profiles.map((s) => s.url).join(', ')}"`,
-      `"${(l.key_people || []).map((k) => `${k.name} (${k.role})`).join(', ')}"`,
-      `"${(l.sources_consulted || []).join(', ')}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `leads_${formData.query}_${formData.location}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // Export Scanned Leads to Excel (.xls)
-  const handleExportScannedExcel = () => {
-    if (scannedLeads.length === 0) return;
-    const headers = [
-      'Business Name',
-      'Category',
-      'Quality Score',
-      'City',
-      'Address',
-      'Website',
-      'Emails',
-      'Phones',
-      'Socials',
-      'Key People',
-      'Sources Consulted',
-    ];
-
-    const esc = (v: any) =>
-      String(v ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-
-    const headerHtml = `<tr>${headers.map((h) => `<th style="background:#4f46e5;color:#ffffff;font-weight:bold;padding:6px;">${esc(h)}</th>`).join('')}</tr>`;
-    const bodyHtml = scannedLeads
-      .map((l) => {
-        const cols = [
-          l.business_name || '',
-          l.category || '',
-          l.quality_score || 0,
-          l.city || '',
-          l.address || '',
-          l.website || '',
-          l.emails.map((e) => e.email).join(', '),
-          l.phones.map((p) => p.normalized || p.original).join(', '),
-          l.social_profiles.map((s) => s.url).join(', '),
-          (l.key_people || []).map((k) => `${k.name} (${k.role})`).join(', '),
-          (l.sources_consulted || []).join(', '),
-        ];
-        return `<tr>${cols.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
-      })
-      .join('');
-
-    const htmlTable = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">${headerHtml}${bodyHtml}</table></body></html>`;
-    const blob = new Blob([htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `leads_${formData.query}_${formData.location}.xls`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      const leadIds = scannedLeads.map((l) => l.id).filter(Boolean);
+      const res = await api.post(
+        `/leads/export/batch?format=${format}`,
+        { lead_ids: leadIds },
+        { responseType: 'blob' }
+      );
+      const ext = format === 'excel' ? 'xlsx' : format;
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', `leads_${formData.query}_${formData.location}.${ext}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error(`Backend ${format} export error:`, err);
+      alert(`Failed to export ${format.toUpperCase()} from backend.`);
+    }
   };
 
   return (
@@ -545,20 +475,27 @@ const Discovery = () => {
               </button>
 
               {scannedLeads.length > 0 && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
-                    onClick={handleExportScanned}
+                    onClick={() => handleExportScanned('csv')}
                     className="inline-flex items-center px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 mr-1.5" />
                     Export {scannedLeads.length} Leads (CSV)
                   </button>
                   <button
-                    onClick={handleExportScannedExcel}
+                    onClick={() => handleExportScanned('excel')}
                     className="inline-flex items-center px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 mr-1.5" />
                     Export Excel
+                  </button>
+                  <button
+                    onClick={() => handleExportScanned('pdf')}
+                    className="inline-flex items-center px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 mr-1.5" />
+                    Export PDF
                   </button>
                 </div>
               )}

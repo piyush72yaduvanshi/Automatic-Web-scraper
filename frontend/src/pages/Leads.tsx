@@ -67,16 +67,10 @@ const Leads = () => {
     return params;
   };
 
-  const handleExport = () => {
+  const handleExportFormat = (format: 'csv' | 'excel' | 'pdf') => {
     const params = buildExportParams();
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-    window.open(`${apiUrl}/leads/export/csv?${params.toString()}`, '_blank');
-  };
-
-  const handleExportExcel = () => {
-    const params = buildExportParams();
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-    window.open(`${apiUrl}/leads/export/excel?${params.toString()}`, '_blank');
+    window.open(`${apiUrl}/leads/export/${format}?${params.toString()}`, '_blank');
   };
 
   // Re-scan a single row
@@ -189,7 +183,7 @@ const Leads = () => {
           </button>
 
           <button
-            onClick={handleExport}
+            onClick={() => handleExportFormat('csv')}
             className="inline-flex items-center px-3.5 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white rounded-xl font-semibold text-xs shadow-md transition-colors"
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
@@ -197,11 +191,19 @@ const Leads = () => {
           </button>
 
           <button
-            onClick={handleExportExcel}
+            onClick={() => handleExportFormat('excel')}
             className="inline-flex items-center px-3.5 py-2 bg-teal-600/90 hover:bg-teal-600 text-white rounded-xl font-semibold text-xs shadow-md transition-colors"
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
             Export Excel
+          </button>
+
+          <button
+            onClick={() => handleExportFormat('pdf')}
+            className="inline-flex items-center px-3.5 py-2 bg-rose-600/90 hover:bg-rose-600 text-white rounded-xl font-semibold text-xs shadow-md transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            Export PDF
           </button>
         </div>
       </div>
