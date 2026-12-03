@@ -58,15 +58,25 @@ const Leads = () => {
   const [scanningLeadId, setScanningLeadId] = useState<string | null>(null);
   const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
 
-  const handleExport = () => {
+  const buildExportParams = () => {
     const params = new URLSearchParams();
     if (filters.search.trim()) params.append('search', filters.search.trim());
     if (filters.city.trim()) params.append('city', filters.city.trim());
     if (filters.has_email !== undefined) params.append('has_email', String(filters.has_email));
     if (filters.has_phone !== undefined) params.append('has_phone', String(filters.has_phone));
+    return params;
+  };
 
+  const handleExport = () => {
+    const params = buildExportParams();
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
     window.open(`${apiUrl}/leads/export/csv?${params.toString()}`, '_blank');
+  };
+
+  const handleExportExcel = () => {
+    const params = buildExportParams();
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+    window.open(`${apiUrl}/leads/export/excel?${params.toString()}`, '_blank');
   };
 
   // Re-scan a single row
@@ -184,6 +194,14 @@ const Leads = () => {
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
             Export CSV
+          </button>
+
+          <button
+            onClick={handleExportExcel}
+            className="inline-flex items-center px-3.5 py-2 bg-teal-600/90 hover:bg-teal-600 text-white rounded-xl font-semibold text-xs shadow-md transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            Export Excel
           </button>
         </div>
       </div>

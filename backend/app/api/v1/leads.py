@@ -63,16 +63,39 @@ def list_leads(
     }
 
 
-@router.get("/export/csv")
-def export_leads_csv(
+EXPORT_HEADERS = [
+    "business_name",
+    "category",
+    "primary_phone",
+    "all_phones",
+    "primary_email",
+    "all_emails",
+    "website",
+    "linkedin",
+    "instagram",
+    "facebook",
+    "twitter_x",
+    "address",
+    "city",
+    "state",
+    "country",
+    "source_provider",
+    "created_at",
+]
+
+
+def _build_lead_export_rows(
+    db: Session,
     search: Optional[str] = None,
     category: Optional[str] = None,
     city: Optional[str] = None,
     has_email: Optional[bool] = None,
     has_phone: Optional[bool] = None,
-    db: Session = Depends(get_db),
-):
-    """Export filtered leads to CSV with complete contacts and social footprints."""
+) -> list:
+    """Build normalized rows for CSV and Excel lead exports."""
+    from app.models.lead_contact import LeadContact, ContactType
+    from app.models.lead_social_profile import LeadSocialProfile, SocialPlatform
+
     leads, _ = LeadService.list_leads(
         db,
         skip=0,
@@ -83,34 +106,8 @@ def export_leads_csv(
         has_email=has_email,
         has_phone=has_phone,
     )
-    
-    output = io.StringIO()
-    writer = csv.writer(output)
-    
-    # Write header
-    writer.writerow([
-        "business_name",
-        "category",
-        "primary_phone",
-        "all_phones",
-        "primary_email",
-        "all_emails",
-        "website",
-        "linkedin",
-        "instagram",
-        "facebook",
-        "twitter_x",
-        "address",
-        "city",
-        "state",
-        "country",
-        "source_provider",
-        "created_at",
-    ])
-    
-    from app.models.lead_contact import LeadContact, ContactType
-    from app.models.lead_social_profile import LeadSocialProfile, SocialPlatform
 
+    rows = []
     for lead_dict in leads:
         lead_id = lead_dict["id"]
         contacts = db.query(LeadContact).filter(LeadContact.lead_id == lead_id).all()
@@ -124,7 +121,7 @@ def export_leads_csv(
         facebook = next((s.profile_url for s in socials if s.platform == SocialPlatform.FACEBOOK), "")
         twitter_x = next((s.profile_url for s in socials if s.platform == SocialPlatform.X), "")
 
-        writer.writerow([
+        rows.append([
             lead_dict.get("business_name", ""),
             lead_dict.get("category", ""),
             phones[0] if phones else "",
@@ -141,14 +138,81 @@ def export_leads_csv(
             lead_dict.get("state", ""),
             lead_dict.get("country", ""),
             lead_dict.get("source_provider", ""),
-            lead_dict.get("created_at", ""),
+            str(lead_dict.get("created_at", "")),
         ])
-    
+    return rows
+
+
+@router.get("/export/csv")
+def export_leads_csv(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    city: Optional[str] = None,
+    has_email: Optional[bool] = None,
+    has_phone: Optional[bool] = None,
+    db: Session = Depends(get_db),
+):
+    """Export filtered leads to CSV with complete contacts and social footprints."""
+    rows = _build_lead_export_rows(db, search, category, city, has_email, has_phone)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(EXPORT_HEADERS)
+    for row in rows:
+        writer.writerow(row)
+
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=leads_export.csv"},
+    )
+
+
+@router.get("/export/excel")
+def export_leads_excel(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    city: Optional[str] = None,
+    has_email: Optional[bool] = None,
+    has_phone: Optional[bool] = None,
+    db: Session = Depends(get_db),
+):
+    """Export filtered leads to a formatted Excel (.xlsx) workbook."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    rows = _build_lead_export_rows(db, search, category, city, has_email, has_phone)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Qualified Leads"
+
+    header_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF", size=11)
+
+    ws.append([h.replace("_", " ").title() for h in EXPORT_HEADERS])
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    for row in rows:
+        ws.append(row)
+
+    ws.freeze_panes = "A2"
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=12)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 4, 14), 48)
+
+    excel_buffer = io.BytesIO()
+    wb.save(excel_buffer)
+    excel_buffer.seek(0)
+
+    return StreamingResponse(
+        excel_buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=leads_export.xlsx"},
     )
 
 

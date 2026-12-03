@@ -46,3 +46,5 @@ python-dotenv==1.0.1
 # Testing
 pytest==7.4.4
 pytest-asyncio==0.23.4
+
+openpyxl>=3.1.0

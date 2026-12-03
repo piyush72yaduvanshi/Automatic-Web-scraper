@@ -280,6 +280,61 @@ const Discovery = () => {
     document.body.removeChild(link);
   };
 
+  // Export Scanned Leads to Excel (.xls)
+  const handleExportScannedExcel = () => {
+    if (scannedLeads.length === 0) return;
+    const headers = [
+      'Business Name',
+      'Category',
+      'Quality Score',
+      'City',
+      'Address',
+      'Website',
+      'Emails',
+      'Phones',
+      'Socials',
+      'Key People',
+      'Sources Consulted',
+    ];
+
+    const esc = (v: any) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const headerHtml = `<tr>${headers.map((h) => `<th style="background:#4f46e5;color:#ffffff;font-weight:bold;padding:6px;">${esc(h)}</th>`).join('')}</tr>`;
+    const bodyHtml = scannedLeads
+      .map((l) => {
+        const cols = [
+          l.business_name || '',
+          l.category || '',
+          l.quality_score || 0,
+          l.city || '',
+          l.address || '',
+          l.website || '',
+          l.emails.map((e) => e.email).join(', '),
+          l.phones.map((p) => p.normalized || p.original).join(', '),
+          l.social_profiles.map((s) => s.url).join(', '),
+          (l.key_people || []).map((k) => `${k.name} (${k.role})`).join(', '),
+          (l.sources_consulted || []).join(', '),
+        ];
+        return `<tr>${cols.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
+      })
+      .join('');
+
+    const htmlTable = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">${headerHtml}${bodyHtml}</table></body></html>`;
+    const blob = new Blob([htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `leads_${formData.query}_${formData.location}.xls`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       {/* Header Banner */}
@@ -344,7 +399,7 @@ const Discovery = () => {
               <input
                 type="number"
                 min="1"
-                max="50"
+                max="500"
                 value={formData.limit}
                 onChange={(e) => setFormData({ ...formData, limit: Number(e.target.value) })}
                 className="w-full px-3.5 py-2.5 bg-[#131B2E] border border-slate-700 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-white shadow-sm"
@@ -490,13 +545,22 @@ const Discovery = () => {
               </button>
 
               {scannedLeads.length > 0 && (
-                <button
-                  onClick={handleExportScanned}
-                  className="inline-flex items-center px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 mr-1.5" />
-                  Export {scannedLeads.length} Leads (CSV)
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleExportScanned}
+                    className="inline-flex items-center px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 mr-1.5" />
+                    Export {scannedLeads.length} Leads (CSV)
+                  </button>
+                  <button
+                    onClick={handleExportScannedExcel}
+                    className="inline-flex items-center px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 mr-1.5" />
+                    Export Excel
+                  </button>
+                </div>
               )}
             </div>
           </div>
