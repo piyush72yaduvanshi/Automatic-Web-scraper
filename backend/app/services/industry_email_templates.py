@@ -1,101 +1,99 @@
-"""Industry-Specific High-Conversion Email Template Engine.
+"""Industry-Specific High-Conversion Email Template Engine for MINDMANTHAN SOFTWARE SOLUTIONS.
 
-Automatically tailors outreach subjects, opening hooks, pain points, and benefits
-to the prospect's exact business category (Dental, Healthcare, Real Estate, Salon,
-Restaurant, IT/Agency, Education, etc.) for maximum impression and reply rates.
+Tailors outreach copy to each client's exact business category and operational needs
+(custom software, web/mobile apps, ERP/CRM, business process automation) using
+executive B2B structure with a 15-minute discovery call CTA.
 """
 
 from typing import Dict, Any, Tuple
+import hashlib
 
 
 class IndustryEmailTemplates:
-    """Generates tailored B2B email copy based on business category and city."""
+    """Generates need-aware B2B email copy tailored to the prospect's industry."""
 
     VERTICALS = [
         {
-            "keywords": ["dental", "dentist", "orthodont", "clinic", "hospital", "medical", "doctor", "health", "physio", "derma"],
-            "subject": "Reducing missed patient bookings at {company_name}",
-            "hook": "I came across {company_name} in {city} and noticed your strong reputation with patients.",
-            "value_intro": "We help clinics and healthcare practices turn more inbound inquiries into confirmed appointments without adding front-desk workload:",
-            "bullets": [
-                "Instant WhatsApp & Email replies to new patient inquiries within 30 seconds",
-                "Automated appointment reminders & follow-ups to cut no-shows by up to 40%",
-                "Automatic post-visit review requests to grow your Google Maps rating",
-            ],
-            "cta": "Would you be open to a quick 10-minute chat this week to see how this could work for {company_name}?",
+            "keywords": ["car rental", "cab", "taxi", "fleet", "transport", "logistics", "travel", "tours"],
+            "subject": "Custom Booking & Fleet Automation for {company_name}",
+            "need_pitch": (
+                "For growing mobility and rental brands like {company_name} in {city}, "
+                "we build custom booking web/mobile portals, automated dispatch & fleet management systems, "
+                "and CRM solutions that eliminate manual coordination and boost repeat bookings."
+            ),
+        },
+        {
+            "keywords": ["dental", "dentist", "orthodont", "clinic", "hospital", "medical", "doctor", "health", "physio", "derma", "diagnostic", "lab"],
+            "subject": "Patient CRM & Appointment Automation for {company_name}",
+            "need_pitch": (
+                "For healthcare practices like {company_name} in {city}, we develop custom clinic management "
+                "software, patient CRM portals, and automated WhatsApp/Email appointment workflows that reduce "
+                "no-shows and simplify front-desk operations."
+            ),
         },
         {
             "keywords": ["real estate", "property", "realtor", "builder", "housing", "developer", "estate", "broker"],
-            "subject": "Faster buyer follow-ups for {company_name}",
-            "hook": "I came across {company_name} in {city} and wanted to share a quick idea on property lead conversion.",
-            "value_intro": "In real estate, buyers usually go with the first team that responds. We help brokerages and developers automate:",
-            "bullets": [
-                "Instant WhatsApp & Email response to portal/website property inquiries",
-                "Automated site-visit scheduling & reminder follow-ups",
-                "Smart lead qualification so your agents focus only on serious buyers",
-            ],
-            "cta": "Open to a brief 10-minute walkthrough this week for {company_name}?",
+            "subject": "Custom CRM & Lead Automation for {company_name}",
+            "need_pitch": (
+                "For real estate teams like {company_name} in {city}, we build custom property portals, "
+                "real estate CRM/ERP systems, and automated buyer inquiry & site-visit follow-up workflows "
+                "so no warm lead ever slips through the cracks."
+            ),
+        },
+        {
+            "keywords": ["manufactur", "textile", "industrial", "factory", "exporter", "wholesale", "pharma", "chemical", "packaging", "hardware"],
+            "subject": "Custom ERP & Operations Automation for {company_name}",
+            "need_pitch": (
+                "For manufacturing and wholesale businesses like {company_name} in {city}, we build tailored "
+                "ERP/CRM systems, inventory & order-tracking web applications, and workflow automation that "
+                "reduce manual paperwork and give real-time operational visibility."
+            ),
         },
         {
             "keywords": ["salon", "spa", "beauty", "hair", "skin", "gym", "fitness", "yoga", "wellness", "studio"],
-            "subject": "More repeat bookings for {company_name}",
-            "hook": "I noticed {company_name} in {city} and loved the vibe of your brand.",
-            "value_intro": "We help salons, studios, and wellness brands keep their calendar full without manual chasing:",
-            "bullets": [
-                "Instant booking replies on WhatsApp, Instagram & Email",
-                "Automated reminders for repeat visits, packages, and membership renewals",
-                "Win-back campaigns for clients who haven't visited in 60+ days",
-            ],
-            "cta": "Would you like to see a quick 2-minute demo tailored for {company_name}?",
+            "subject": "Web App & Booking Automation for {company_name}",
+            "need_pitch": (
+                "For wellness and lifestyle brands like {company_name} in {city}, we build custom booking "
+                "apps, membership CRM systems, and automated client retention workflows to keep your "
+                "calendar full without manual chasing."
+            ),
         },
         {
             "keywords": ["restaurant", "cafe", "hotel", "resort", "catering", "bakery", "food", "hospitality"],
-            "subject": "Growing repeat guests & events for {company_name}",
-            "hook": "I came across {company_name} in {city} and was impressed by your guest reviews.",
-            "value_intro": "We help hospitality brands turn one-time visitors and event inquiries into loyal repeat customers:",
-            "bullets": [
-                "Instant automated replies to party, catering, and table inquiries",
-                "Automated feedback & Google review collection after every visit",
-                "Targeted WhatsApp/Email offers for weekends and special occasions",
-            ],
-            "cta": "Open to a quick 10-minute chat this week?",
-        },
-        {
-            "keywords": ["software", "it ", "tech", "agency", "marketing", "digital", "consulting", "saas", "web", "design"],
-            "subject": "Scaling qualified pipeline for {company_name}",
-            "hook": "I noticed {company_name} in {city} and have been following the work your team is doing.",
-            "value_intro": "We help agencies and B2B tech teams build predictable outbound & inbound pipelines on autopilot:",
-            "bullets": [
-                "AI-powered prospect discovery & verified decision-maker enrichment",
-                "Hyper-personalized multi-touch Email & WhatsApp sequences",
-                "Unified CRM tracking with automatic reply detection",
-            ],
-            "cta": "Worth a quick 10-minute chat to compare notes?",
+            "subject": "Digital Ordering & Guest Automation for {company_name}",
+            "need_pitch": (
+                "For hospitality brands like {company_name} in {city}, we develop custom web/mobile ordering "
+                "platforms, reservation CRM systems, and automated guest engagement workflows that drive "
+                "direct bookings and repeat visits."
+            ),
         },
         {
             "keywords": ["school", "academy", "coaching", "institute", "education", "training", "college", "classes"],
-            "subject": "Increasing student admissions at {company_name}",
-            "hook": "I came across {company_name} in {city} and noticed your strong academic programs.",
-            "value_intro": "We help coaching institutes and academies convert more student inquiries into enrollments:",
-            "bullets": [
-                "Instant automated responses to admission & demo-class inquiries",
-                "Scheduled counseling reminders via WhatsApp & Email",
-                "Organized CRM pipeline to track every parent/student follow-up",
-            ],
-            "cta": "Would you be open to a quick 10-minute call this week?",
+            "subject": "Admission CRM & Portal Solutions for {company_name}",
+            "need_pitch": (
+                "For educational institutes like {company_name} in {city}, we build custom student portals, "
+                "admission CRM/ERP systems, and automated inquiry & counseling follow-up workflows to "
+                "increase enrollments effortlessly."
+            ),
+        },
+        {
+            "keywords": ["software", "it ", "tech", "agency", "marketing", "digital", "consulting", "saas", "web", "design"],
+            "subject": "Dedicated Engineering & Automation Partner for {company_name}",
+            "need_pitch": (
+                "We partner with technology and service firms like {company_name} in {city} to deliver "
+                "custom web & mobile applications, scalable ERP/CRM platforms, and AI-driven business "
+                "process automation tailored to your client and internal roadmaps."
+            ),
         },
     ]
 
     DEFAULT_VERTICAL = {
-        "subject": "Quick growth idea for {company_name}",
-        "hook": "I came across {company_name} in {city} and was impressed by your local presence.",
-        "value_intro": "We help growing businesses eliminate manual follow-up delays and convert more inquiries into paying customers:",
-        "bullets": [
-            "Instant automated responses to new leads via Email & WhatsApp",
-            "Smart multi-step follow-ups so no warm inquiry ever slips through",
-            "Real-time CRM tracking and reply notifications",
-        ],
-        "cta": "Would you be open to a quick 10-minute chat this week to see if this fits {company_name}?",
+        "subject": "Custom Software & Automation Solutions for {company_name}",
+        "need_pitch": (
+            "We help businesses like {company_name} in {city} streamline operations, reduce manual work, "
+            "and accelerate growth through custom software development, web & mobile applications, "
+            "ERP/CRM solutions, and business process automation."
+        ),
     }
 
     @classmethod
@@ -113,18 +111,58 @@ class IndustryEmailTemplates:
         category: str = "",
         city: str = "",
         recipient_name: str = "",
+        sender_name: str = "Piyush Yadav",
+        sender_role: str = "Business Development Manager",
+        sender_company: str = "MINDMANTHAN SOFTWARE SOLUTIONS",
     ) -> Tuple[str, str]:
-        """Return (subject, body_text) tailored to the lead's specific business vertical."""
-        company = (business_name or "your team").strip()
-        loc = (city or "your area").strip()
+        """Return (subject, body_text) in MINDMANTHAN SOFTWARE SOLUTIONS executive format."""
+        company = (business_name or "your organization").strip()
+        loc = (city or "your region").strip()
         greeting_name = (recipient_name or f"{company} Team").strip()
 
         v = cls.match_vertical(category)
         subject = v["subject"].format(company_name=company, city=loc)
-        hook = v["hook"].format(company_name=company, city=loc)
-        value_intro = v["value_intro"].format(company_name=company, city=loc)
-        bullets_str = "\n".join(f"- {b}" for b in v["bullets"])
-        cta = v["cta"].format(company_name=company, city=loc)
+        need_pitch = v["need_pitch"].format(company_name=company, city=loc)
 
-        body = f"Hi {greeting_name},\n\n{hook}\n\n{value_intro}\n{bullets_str}\n\n{cta}"
+        # Rotate smoothly across 3 executive variations based on company name hash
+        variant_idx = int(hashlib.md5(company.encode("utf-8")).hexdigest(), 16) % 3
+
+        if variant_idx == 0:
+            body = (
+                f"Hi {greeting_name},\n\n"
+                f"I hope you're doing well.\n\n"
+                f"I'm {sender_name}, {sender_role} at {sender_company}.\n\n"
+                f"{need_pitch}\n\n"
+                f"I came across {company} and wanted to explore whether there might be an opportunity "
+                f"for us to support your business with technology solutions tailored to your requirements.\n\n"
+                f"Would you be available for a brief 15-minute call this week to discuss your current "
+                f"business needs and explore how we could add value?\n\n"
+                f"Looking forward to connecting with you."
+            )
+        elif variant_idx == 1:
+            body = (
+                f"Hi {greeting_name},\n\n"
+                f"I hope this email finds you well.\n\n"
+                f"I'm reaching out from {sender_company}, where we partner with businesses to build "
+                f"technology solutions that improve efficiency, simplify operations, and support long-term growth.\n\n"
+                f"{need_pitch}\n\n"
+                f"I would love to learn more about {company}'s current priorities and explore whether "
+                f"our expertise could be valuable to your team.\n\n"
+                f"Would you be open to a short 15-minute introductory call this week?\n\n"
+                f"Looking forward to the possibility of working together."
+            )
+        else:
+            body = (
+                f"Hi {greeting_name},\n\n"
+                f"I hope you're having a great week.\n\n"
+                f"I'm {sender_name} from {sender_company}. We work with businesses to develop customized "
+                f"technology solutions—including custom software, web & mobile applications, ERP/CRM "
+                f"solutions, and business process automation.\n\n"
+                f"{need_pitch}\n\n"
+                f"I wanted to explore whether {company} has any upcoming technology requirements or "
+                f"manual processes that could benefit from automation. If this aligns with your current "
+                f"priorities, I'd be happy to arrange a brief 15-minute call at your convenience.\n\n"
+                f"Looking forward to hearing from you."
+            )
+
         return subject, body

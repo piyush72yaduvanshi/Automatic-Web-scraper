@@ -268,11 +268,16 @@ class OutreachService:
 
         # Use industry-specific template as smart baseline, enhanced by AI personalization
         from app.services.industry_email_templates import IndustryEmailTemplates
+        from app.services.automation_settings_service import AutomationSettingsService
+        sp = AutomationSettingsService.get_sender_profile(db)
         ind_subject, ind_body = IndustryEmailTemplates.generate_for_business(
             business_name=lead.business_name,
             category=lead.category or "",
             city=lead.city or "",
             recipient_name=f"{lead.business_name} Team",
+            sender_name=sp.get("sender_name", "Piyush Yadav"),
+            sender_role=sp.get("sender_role", "Business Development Manager"),
+            sender_company=sp.get("sender_company", "MINDMANTHAN SOFTWARE SOLUTIONS"),
         )
 
         # Invoke personalization agent

@@ -84,12 +84,13 @@ class EmailFormatter:
         body_content: str,
         subject: str = "",
         sender_name: str = "Piyush Yadav",
-        sender_role: str = "Founder & Growth Specialist",
-        sender_email: str = "outreach@crm.internal",
+        sender_role: str = "Business Development Manager",
+        sender_email: str = "outreach@mindmanthan.com",
         sender_phone: str = "+91 98765 43210",
         sender_whatsapp: str = "+91 98765 43210",
-        sender_website: str = "https://autolead.io",
-        company_brand: str = "AutoLead Growth Studio",
+        sender_website: str = "https://mindmanthan.com",
+        company_brand: str = "MINDMANTHAN SOFTWARE SOLUTIONS",
+        sender_tagline: str = "Believe Achieve Become",
         cta_text: Optional[str] = None,
         cta_url: Optional[str] = None,
         unsubscribe_url: Optional[str] = None,
@@ -101,12 +102,13 @@ class EmailFormatter:
         formatted_body = cls._format_body_blocks(body_content)
         safe_subject = html.escape(subject or "Quick Question")
         safe_sender_name = html.escape(sender_name or "Piyush Yadav")
-        safe_sender_role = html.escape(sender_role or "Founder & Growth Specialist")
-        safe_sender_email = html.escape(sender_email or "outreach@crm.internal")
+        safe_sender_role = html.escape(sender_role or "Business Development Manager")
+        safe_sender_email = html.escape(sender_email or "outreach@mindmanthan.com")
         safe_sender_phone = html.escape(sender_phone or "")
         safe_sender_whatsapp = html.escape(sender_whatsapp or "")
         safe_sender_website = html.escape(sender_website or "")
-        safe_brand = html.escape(company_brand or "AutoLead Growth Studio")
+        safe_brand = html.escape(company_brand or "MINDMANTHAN SOFTWARE SOLUTIONS")
+        safe_tagline = html.escape(sender_tagline or "Believe Achieve Become")
 
         wa_digits = re.sub(r"[^\d]", "", sender_whatsapp or "")
         phone_digits = re.sub(r"[^\d+]", "", sender_phone or "")
@@ -190,8 +192,11 @@ class EmailFormatter:
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top: 1px solid #e2e8f0; padding-top: 18px;">
                 <tr>
                   <td>
+                    <p style="margin: 0 0 6px 0; font-size: 13px; color: #475569;">Best regards,</p>
                     <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">{safe_sender_name}</p>
-                    <p style="margin: 0 0 10px 0; font-size: 13px; color: #475569;">{safe_sender_role} &middot; <strong style="color: #1e293b;">{safe_brand}</strong>{website_html}</p>
+                    <p style="margin: 0 0 2px 0; font-size: 13px; color: #475569;">{safe_sender_role}</p>
+                    <p style="margin: 0 0 2px 0; font-size: 13px; font-weight: 700; color: #1e293b; letter-spacing: 0.3px;">{safe_brand}</p>
+                    <p style="margin: 0 0 10px 0; font-size: 12px; font-style: italic; color: #4f46e5;">{safe_tagline}{website_html}</p>
                     <div style="margin-top: 8px;">
                       {contact_bar_html}
                     </div>
@@ -247,23 +252,27 @@ class EmailFormatter:
         base_plain = cls.html_to_plain_text(body_content) or "Please view this email in an HTML-compatible client."
 
         sender_name = profile.get("sender_name", "Piyush Yadav")
-        sender_role = profile.get("sender_role", "Founder & Growth Specialist")
-        sender_company = profile.get("sender_company", "AutoLead Growth Studio")
-        sender_email = profile.get("sender_email", "outreach@crm.internal")
+        sender_role = profile.get("sender_role", "Business Development Manager")
+        sender_company = profile.get("sender_company", "MINDMANTHAN SOFTWARE SOLUTIONS")
+        sender_tagline = profile.get("sender_tagline", "Believe Achieve Become")
+        sender_email = profile.get("sender_email", "outreach@mindmanthan.com")
         sender_phone = profile.get("sender_phone", "+91 98765 43210")
         sender_whatsapp = profile.get("sender_whatsapp", "+91 98765 43210")
-        sender_website = profile.get("sender_website", "https://autolead.io")
+        sender_website = profile.get("sender_website", "https://mindmanthan.com")
 
         wa_digits = re.sub(r"[^\d]", "", sender_whatsapp or "")
         wa_line = f"WhatsApp: {sender_whatsapp} (https://wa.me/{wa_digits})" if wa_digits else f"WhatsApp: {sender_whatsapp}"
 
         sig_lines = [
             "",
-            "--",
-            f"{sender_name} | {sender_role}",
-            f"{sender_company}" + (f" | {sender_website}" if sender_website else ""),
+            "Best regards,",
+            f"{sender_name}",
+            f"{sender_role}",
+            f"{sender_company}",
+            f"{sender_tagline}",
+            f"{sender_website} | {sender_phone}",
             wa_line,
-            f"Phone: {sender_phone} | Email: {sender_email}",
+            f"Email: {sender_email}",
             "",
             'Reply with "unsubscribe" anytime to opt out.',
         ]

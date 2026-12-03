@@ -141,12 +141,13 @@ class SMTPProvider:
             body_content=body_html,
             subject=subject,
             sender_name=profile.get("sender_name", "Piyush Yadav"),
-            sender_role=profile.get("sender_role", "Founder & Growth Specialist"),
-            company_brand=profile.get("sender_company", "AutoLead Growth Studio"),
+            sender_role=profile.get("sender_role", "Business Development Manager"),
+            company_brand=profile.get("sender_company", "MINDMANTHAN SOFTWARE SOLUTIONS"),
+            sender_tagline=profile.get("sender_tagline", "Believe Achieve Become"),
             sender_email=sender,
             sender_phone=profile.get("sender_phone", "+91 98765 43210"),
             sender_whatsapp=profile.get("sender_whatsapp", "+91 98765 43210"),
-            sender_website=profile.get("sender_website", "https://autolead.io"),
+            sender_website=profile.get("sender_website", "https://mindmanthan.com"),
         )
 
         # Inject tracking pixel and personalized image

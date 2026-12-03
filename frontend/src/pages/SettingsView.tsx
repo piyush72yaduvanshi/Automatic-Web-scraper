@@ -34,12 +34,13 @@ const SettingsView: React.FC = () => {
 
   // Sender Contact Profile (used in every outbound email signature)
   const [senderName, setSenderName] = useState('Piyush Yadav');
-  const [senderRole, setSenderRole] = useState('Founder & Growth Specialist');
-  const [senderCompany, setSenderCompany] = useState('AutoLead Growth Studio');
-  const [senderEmail, setSenderEmail] = useState('outreach@crm.internal');
+  const [senderRole, setSenderRole] = useState('Business Development Manager');
+  const [senderCompany, setSenderCompany] = useState('MINDMANTHAN SOFTWARE SOLUTIONS');
+  const [senderTagline, setSenderTagline] = useState('Believe Achieve Become');
+  const [senderEmail, setSenderEmail] = useState('outreach@mindmanthan.com');
   const [senderPhone, setSenderPhone] = useState('+91 98765 43210');
   const [senderWhatsapp, setSenderWhatsapp] = useState('+91 98765 43210');
-  const [senderWebsite, setSenderWebsite] = useState('https://autolead.io');
+  const [senderWebsite, setSenderWebsite] = useState('https://mindmanthan.com');
   const [emailDeliveryMode, setEmailDeliveryMode] = useState('multipart');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -60,12 +61,13 @@ const SettingsView: React.FC = () => {
       const res = await api.get('/automation/sender-profile');
       if (res.data) {
         setSenderName(res.data.sender_name || 'Piyush Yadav');
-        setSenderRole(res.data.sender_role || 'Founder & Growth Specialist');
-        setSenderCompany(res.data.sender_company || 'AutoLead Growth Studio');
-        setSenderEmail(res.data.sender_email || 'outreach@crm.internal');
+        setSenderRole(res.data.sender_role || 'Business Development Manager');
+        setSenderCompany(res.data.sender_company || 'MINDMANTHAN SOFTWARE SOLUTIONS');
+        setSenderTagline(res.data.sender_tagline || 'Believe Achieve Become');
+        setSenderEmail(res.data.sender_email || 'outreach@mindmanthan.com');
         setSenderPhone(res.data.sender_phone || '+91 98765 43210');
         setSenderWhatsapp(res.data.sender_whatsapp || '+91 98765 43210');
-        setSenderWebsite(res.data.sender_website || 'https://autolead.io');
+        setSenderWebsite(res.data.sender_website || 'https://mindmanthan.com');
         setEmailDeliveryMode(res.data.email_delivery_mode || 'multipart');
       }
     } catch (error) {
@@ -81,6 +83,7 @@ const SettingsView: React.FC = () => {
         sender_name: senderName,
         sender_role: senderRole,
         sender_company: senderCompany,
+        sender_tagline: senderTagline,
         sender_email: senderEmail,
         sender_phone: senderPhone,
         sender_whatsapp: senderWhatsapp,
@@ -242,7 +245,17 @@ const SettingsView: React.FC = () => {
               value={senderCompany}
               onChange={(e) => setSenderCompany(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. AutoLead Growth Studio"
+              placeholder="e.g. MINDMANTHAN SOFTWARE SOLUTIONS"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Company Tagline</label>
+            <input
+              type="text"
+              value={senderTagline}
+              onChange={(e) => setSenderTagline(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="e.g. Believe Achieve Become"
             />
           </div>
           <div>

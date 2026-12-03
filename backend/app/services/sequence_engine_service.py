@@ -186,11 +186,15 @@ class SequenceEngineService:
             ctx = cls._resolve_template_context(m.recipient_email, db)
             if step.step_number == 1 and step.channel == "EMAIL" and ctx.get("category"):
                 from app.services.industry_email_templates import IndustryEmailTemplates
+                sp = AutomationSettingsService.get_sender_profile(db)
                 rendered_subject, rendered_body = IndustryEmailTemplates.generate_for_business(
                     business_name=ctx.get("company_name", "your team"),
                     category=ctx.get("category", ""),
                     city=ctx.get("city", "your area"),
                     recipient_name=ctx.get("first_name", ""),
+                    sender_name=sp.get("sender_name", "Piyush Yadav"),
+                    sender_role=sp.get("sender_role", "Business Development Manager"),
+                    sender_company=sp.get("sender_company", "MINDMANTHAN SOFTWARE SOLUTIONS"),
                 )
             else:
                 rendered_subject = cls._render_template(

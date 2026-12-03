@@ -64,12 +64,13 @@ class AutomationSettingsService:
         """Get configurable sender contact details (WhatsApp, Phone, Email, Brand, Format) for outreach."""
         return {
             "sender_name": cls.get_setting("sender_name", db, "Piyush Yadav"),
-            "sender_role": cls.get_setting("sender_role", db, "Founder & Growth Specialist"),
-            "sender_company": cls.get_setting("sender_company", db, "AutoLead Growth Studio"),
-            "sender_email": cls.get_setting("sender_email", db, "outreach@crm.internal"),
+            "sender_role": cls.get_setting("sender_role", db, "Business Development Manager"),
+            "sender_company": cls.get_setting("sender_company", db, "MINDMANTHAN SOFTWARE SOLUTIONS"),
+            "sender_tagline": cls.get_setting("sender_tagline", db, "Believe Achieve Become"),
+            "sender_email": cls.get_setting("sender_email", db, "outreach@mindmanthan.com"),
             "sender_phone": cls.get_setting("sender_phone", db, "+91 98765 43210"),
             "sender_whatsapp": cls.get_setting("sender_whatsapp", db, "+91 98765 43210"),
-            "sender_website": cls.get_setting("sender_website", db, "https://autolead.io"),
+            "sender_website": cls.get_setting("sender_website", db, "https://mindmanthan.com"),
             "email_delivery_mode": cls.get_setting("email_delivery_mode", db, "multipart"),
         }
 
@@ -82,6 +83,7 @@ class AutomationSettingsService:
             "sender_name": "Sender display name in outreach email signature",
             "sender_role": "Sender title/role in outreach email signature",
             "sender_company": "Sender company/agency name",
+            "sender_tagline": "Company tagline shown in email signature",
             "sender_email": "Reply-to / contact email shown in signature",
             "sender_phone": "Direct phone number shown in outreach emails",
             "sender_whatsapp": "WhatsApp number for 1-click wa.me button in emails",

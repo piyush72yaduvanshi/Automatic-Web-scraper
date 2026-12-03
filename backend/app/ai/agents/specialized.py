@@ -234,21 +234,20 @@ class EmailPersonalizationAgent(BaseSpecializedAgent):
         offering = input_data.get("offering", "AI Sales & CRM Automation")
         verified_facts = input_data.get("verified_facts", [])
 
-        prompt = f"""Draft a high-converting, human-sounding B2B outreach email.
+        prompt = f"""Draft a polite, executive B2B outreach email on behalf of MINDMANTHAN SOFTWARE SOLUTIONS.
 Recipient Name: {contact_name}
-Company Name: {company_name}
-Specific Pain Points: {', '.join(pain_points) if isinstance(pain_points, list) else pain_points}
-Our Offering: {offering}
-Verified Evidence to reference: {', '.join(verified_facts) if isinstance(verified_facts, list) else verified_facts}
+Client Company: {company_name}
+Client Operational Needs / Pain Points: {', '.join(pain_points) if isinstance(pain_points, list) else pain_points}
+Our Core Services: Custom Software Development, Web & Mobile Applications, ERP/CRM Solutions, and Business Process Automation
+Verified Facts: {', '.join(verified_facts) if isinstance(verified_facts, list) else verified_facts}
 
-Formatting & Copywriting Rules:
-- Subject line: 4-7 words, natural and specific to {company_name} (never generic like "Quick question regarding processes").
-- Greeting: Start with "Hi {contact_name}," on its own line.
-- Paragraph 1 (Hook): 1-2 short sentences referencing {company_name} naturally.
-- Paragraph 2 (Value): 1 short sentence + 2-3 concise bullet points starting with "- " showing concrete benefits (e.g., faster lead response, automated follow-ups, higher conversion).
-- Paragraph 3 (Low-friction CTA): 1 short, polite closing question (e.g., "Would you be open to a quick 10-minute chat this week?").
-- Separate paragraphs with blank lines (\\n\\n).
-- Keep total length under 130 words. No fluff, no pushy jargon, no {{placeholder}} brackets.
+Formatting & Tone Rules:
+- Subject line: Specific to {company_name} and their operational/software needs (4-8 words).
+- Greeting: "Hi {contact_name}," followed by a warm opener ("I hope you're doing well.").
+- Introduce MINDMANTHAN SOFTWARE SOLUTIONS and tailor how our Custom Software / Web Apps / ERP-CRM / Automation solves {company_name}'s exact business need.
+- Ask for a brief 15-minute introductory call this week.
+- End with "Looking forward to connecting with you." (Do NOT add a sign-off or signature block, as the system appends our branded signature automatically).
+- Separate paragraphs with blank lines (\\n\\n). Keep under 140 words. No {{placeholder}} or [bracket] tokens.
 """
         schema = """{
   "subject_line": "string",
