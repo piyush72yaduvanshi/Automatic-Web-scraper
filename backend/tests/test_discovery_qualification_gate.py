@@ -72,3 +72,40 @@ async def test_qualified_candidate_is_persisted_and_auto_processed():
         mock_create.assert_called_once()
         mock_add_enrich.assert_called_once()
         mock_orch.assert_called_once()
+
+
+def test_geo_expansion_country_state_city():
+    from app.providers.discovery.orchestrator import MultiSourceDiscoveryOrchestrator
+
+    india_hubs = MultiSourceDiscoveryOrchestrator.expand_locations("India", 200)
+    assert len(india_hubs) >= 10
+    assert any("Mumbai" in h for h in india_hubs)
+    assert any("Bangalore" in h for h in india_hubs)
+
+    up_hubs = MultiSourceDiscoveryOrchestrator.expand_locations("Uttar Pradesh", 100)
+    assert len(up_hubs) >= 4
+    assert any("Noida" in h for h in up_hubs)
+
+    city_hubs = MultiSourceDiscoveryOrchestrator.expand_locations("Pune", 50)
+    assert city_hubs == ["Pune"]
+
+    assert MultiSourceDiscoveryOrchestrator._matches_requested_country(
+        {"state": "Indiana", "country": "United States", "phone": "+13179557579"}, "India"
+    ) is False
+    assert MultiSourceDiscoveryOrchestrator._matches_requested_country(
+        {"state": "Maharashtra", "country": "India", "phone": "+919876543210"}, "India"
+    ) is True
+
+
+def test_sanitize_blocks_placeholders_and_clean_location():
+    from app.services.email_verifier import EmailVerifierService
+    from app.providers.discovery.local_maps_provider import LocalMapsScraperProvider
+
+    assert EmailVerifierService.sanitize_email("you@company.com") is None
+    assert EmailVerifierService.sanitize_email("example@mysite.com") is None
+    assert EmailVerifierService.sanitize_email("diag@2x-100.jpg") is None
+    assert EmailVerifierService.sanitize_email("u003einfo@driveaway.in") == "info@driveaway.in"
+
+    p = LocalMapsScraperProvider()
+    city, state, country = p._parse_location('"postal_code": "226007", "state": "Uttar Pradesh", India', "Lucknow, India")
+    assert city is None or "postal_code" not in city.lower()

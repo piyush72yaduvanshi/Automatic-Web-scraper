@@ -32,8 +32,14 @@ JUNK_ASSET_EXTENSIONS = (
 )
 
 JUNK_DOMAINS = {
-    "sentry.wixpress.com", "sentry.io", "wixpress.com",
-    "example.com", "test.com", "domain.com", "localhost",
+    "sentry.wixpress.com", "sentry-next.wixpress.com", "sentry.io", "wixpress.com",
+    "example.com", "example.org", "test.com", "domain.com", "localhost",
+    "company.com", "mysite.com", "yourdomain.com", "yourcompany.com",
+    "website.com", "email.com", "mail.com",
+}
+
+JUNK_LOCAL_PARTS = {
+    "you", "yourname", "username", "user", "example", "test", "noreply", "no-reply", "donotreply",
 }
 
 
@@ -55,6 +61,8 @@ class EmailVerifierService:
             return None
         local, domain = e.split("@", 1)
         if not local or not domain or "." not in domain:
+            return None
+        if local in JUNK_LOCAL_PARTS:
             return None
         if domain in JUNK_DOMAINS or domain.endswith(".wixpress.com"):
             return None

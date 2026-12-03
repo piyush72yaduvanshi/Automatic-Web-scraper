@@ -271,11 +271,13 @@ class DiscoveryService:
             if not orchestrator.is_configured():
                 raise ValueError("No discovery providers are configured")
             
+            # Over-fetch raw candidates (up to 3x, max 500) so after qualification we hit requested_limit
+            raw_fetch_limit = min(500, max(job.requested_limit * 3, job.requested_limit))
             result = await orchestrator.discover_businesses(
                 query=job.search_query,
                 location=job.location,
                 radius_km=job.radius_km,
-                limit=job.requested_limit,
+                limit=raw_fetch_limit,
                 preferred_provider=job.provider,
             )
             
@@ -293,6 +295,8 @@ class DiscoveryService:
             total_enriched = 0
             
             for b_data in businesses:
+                if total_enriched >= job.requested_limit:
+                    break
                 res = await DiscoveryService._enrich_qualify_and_persist(
                     db=db,
                     b_data=b_data,
@@ -360,10 +364,12 @@ class DiscoveryService:
                 "message": f"🔍 Querying Google Maps & Local Business radar via {preferred_provider.upper()}..."
             })
 
+            # Over-fetch raw candidates (up to 3x, max 500) across geo-hubs so qualified leads reach `limit`
+            raw_fetch_limit = min(500, max(limit * 3, limit))
             disc_res = await orchestrator.discover_businesses(
                 query=query,
                 location=location,
-                limit=limit,
+                limit=raw_fetch_limit,
                 preferred_provider=preferred_provider,
             )
 
@@ -371,17 +377,25 @@ class DiscoveryService:
             live_job.total_found = len(businesses)
             db.commit()
 
+            hubs_info = disc_res.get("hubs_searched")
+            hub_note = f" across {len(hubs_info)} regional hubs" if hubs_info else ""
             yield sse("discovered", {
                 "step": "found_candidates",
                 "count": len(businesses),
-                "message": f"📍 Discovered {len(businesses)} verified business candidates. Starting multi-source contact extraction...",
+                "message": f"📍 Discovered {len(businesses)} business candidates{hub_note}. Qualifying up to {limit} verified leads...",
             })
 
             enricher = MultiSourceEnricher()
             total_enriched = 0
 
-            # Process candidates: enrich & qualify BEFORE saving; only qualified leads are added!
+            # Process candidates: enrich & qualify BEFORE saving; stop once we hit target `limit` qualified leads!
             for idx, b_data in enumerate(businesses):
+                if total_enriched >= limit:
+                    yield sse("status", {
+                        "step": "target_reached",
+                        "message": f"🎯 Reached target of {limit} qualified leads! Wrapping up scan..."
+                    })
+                    break
                 business_name = b_data.get("business_name", "Unknown")
                 yield sse("status", {
                     "step": "enriching",

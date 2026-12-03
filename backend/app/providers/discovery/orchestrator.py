@@ -49,6 +49,79 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
         """Get provider name."""
         return "multi_source"
 
+    COUNTRY_HUBS: Dict[str, List[str]] = {
+        "india": [
+            "Mumbai, India", "Delhi NCR, India", "Bangalore, India", "Hyderabad, India",
+            "Pune, India", "Chennai, India", "Kolkata, India", "Ahmedabad, India",
+            "Jaipur, India", "Chandigarh, India", "Surat, India", "Lucknow, India",
+            "Kochi, India", "Indore, India", "Nagpur, India",
+        ],
+        "usa": [
+            "New York, USA", "Los Angeles, USA", "Chicago, USA", "Houston, USA",
+            "Miami, USA", "San Francisco, USA", "Dallas, USA", "Atlanta, USA",
+        ],
+        "united states": [
+            "New York, USA", "Los Angeles, USA", "Chicago, USA", "Houston, USA",
+            "Miami, USA", "San Francisco, USA", "Dallas, USA", "Atlanta, USA",
+        ],
+        "uk": ["London, UK", "Manchester, UK", "Birmingham, UK", "Leeds, UK", "Edinburgh, UK"],
+        "united kingdom": ["London, UK", "Manchester, UK", "Birmingham, UK", "Leeds, UK"],
+        "uae": ["Dubai, UAE", "Abu Dhabi, UAE", "Sharjah, UAE"],
+        "canada": ["Toronto, Canada", "Vancouver, Canada", "Montreal, Canada", "Calgary, Canada"],
+        "australia": ["Sydney, Australia", "Melbourne, Australia", "Brisbane, Australia", "Perth, Australia"],
+    }
+
+    STATE_HUBS: Dict[str, List[str]] = {
+        "uttar pradesh": ["Lucknow, Uttar Pradesh", "Noida, Uttar Pradesh", "Kanpur, Uttar Pradesh", "Varanasi, Uttar Pradesh", "Agra, Uttar Pradesh", "Ghaziabad, Uttar Pradesh"],
+        "up": ["Lucknow, Uttar Pradesh", "Noida, Uttar Pradesh", "Kanpur, Uttar Pradesh", "Varanasi, Uttar Pradesh", "Agra, Uttar Pradesh"],
+        "maharashtra": ["Mumbai, Maharashtra", "Pune, Maharashtra", "Nagpur, Maharashtra", "Nashik, Maharashtra", "Thane, Maharashtra"],
+        "karnataka": ["Bangalore, Karnataka", "Mysore, Karnataka", "Mangalore, Karnataka", "Hubli, Karnataka"],
+        "gujarat": ["Ahmedabad, Gujarat", "Surat, Gujarat", "Vadodara, Gujarat", "Rajkot, Gujarat"],
+        "rajasthan": ["Jaipur, Rajasthan", "Udaipur, Rajasthan", "Jodhpur, Rajasthan", "Kota, Rajasthan"],
+        "tamil nadu": ["Chennai, Tamil Nadu", "Coimbatore, Tamil Nadu", "Madurai, Tamil Nadu"],
+        "telangana": ["Hyderabad, Telangana", "Warangal, Telangana"],
+        "kerala": ["Kochi, Kerala", "Thiruvananthapuram, Kerala", "Kozhikode, Kerala"],
+        "madhya pradesh": ["Indore, Madhya Pradesh", "Bhopal, Madhya Pradesh", "Gwalior, Madhya Pradesh"],
+        "west bengal": ["Kolkata, West Bengal", "Siliguri, West Bengal"],
+        "delhi": ["New Delhi, Delhi", "South Delhi, Delhi", "Dwarka, Delhi", "Rohini, Delhi"],
+        "punjab": ["Chandigarh, Punjab", "Ludhiana, Punjab", "Amritsar, Punjab"],
+        "haryana": ["Gurugram, Haryana", "Faridabad, Haryana", "Panipat, Haryana"],
+    }
+
+    @classmethod
+    def expand_locations(cls, location: str, target_limit: int) -> List[str]:
+        """
+        Expand country or state queries into balanced regional city hubs so pan-India
+        or state-wide searches don't get stuck in a single city.
+        """
+        loc_clean = (location or "").strip()
+        loc_key = loc_clean.lower()
+
+        if loc_key in cls.COUNTRY_HUBS:
+            hubs = cls.COUNTRY_HUBS[loc_key]
+            # Use enough hubs to cover target_limit without unnecessary overhead
+            needed_hubs = min(len(hubs), max(4, (target_limit // 15) + 1))
+            return hubs[:needed_hubs]
+
+        if loc_key in cls.STATE_HUBS:
+            hubs = cls.STATE_HUBS[loc_key]
+            needed_hubs = min(len(hubs), max(3, (target_limit // 15) + 1))
+            return hubs[:needed_hubs]
+
+        return [loc_clean]
+
+    @staticmethod
+    def _matches_requested_country(business: Dict[str, Any], requested_location: str) -> bool:
+        """Filter out wrong-country matches (e.g. Indiana US when searching 'India')."""
+        req = (requested_location or "").lower()
+        if "india" in req:
+            state = (business.get("state") or "").lower()
+            country = (business.get("country") or "").lower()
+            phone = (business.get("phone") or "").strip()
+            if state in ("indiana", "in") or "united states" in country or phone.startswith("+1"):
+                return False
+        return True
+
     async def discover_businesses(
         self,
         query: str,
@@ -58,7 +131,59 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
         preferred_provider: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Discover businesses from preferred provider or multi-source hybrid.
+        Discover businesses across exact city, state hubs, or country hubs.
+        """
+        sub_locations = self.expand_locations(location, limit)
+        if len(sub_locations) > 1:
+            per_hub_limit = max(15, min(60, (limit // len(sub_locations)) + 10))
+            all_businesses: List[Dict[str, Any]] = []
+            job_ids: List[str] = []
+
+            for sub_loc in sub_locations:
+                try:
+                    sub_res = await self._discover_single_location(
+                        query=query,
+                        location=sub_loc,
+                        radius_km=radius_km,
+                        limit=per_hub_limit,
+                        preferred_provider=preferred_provider,
+                    )
+                    for b in sub_res.get("businesses", []):
+                        if self._matches_requested_country(b, location):
+                            all_businesses.append(b)
+                    if sub_res.get("provider_job_id"):
+                        job_ids.append(str(sub_res["provider_job_id"]))
+                except Exception as e:
+                    print(f"[DiscoveryOrchestrator] Hub '{sub_loc}' notice: {e}")
+
+                deduped = self._deduplicate_businesses(all_businesses)
+                if len(deduped) >= limit:
+                    break
+
+            final_list = self._deduplicate_businesses(all_businesses)[:limit]
+            return {
+                "businesses": final_list,
+                "provider_job_id": ",".join(job_ids[:5]) or "multi_hub_job",
+                "total_found": len(final_list),
+                "hubs_searched": sub_locations,
+            }
+
+        res = await self._discover_single_location(query, location, radius_km, limit, preferred_provider)
+        filtered = [b for b in res.get("businesses", []) if self._matches_requested_country(b, location)]
+        res["businesses"] = filtered
+        res["total_found"] = len(filtered)
+        return res
+
+    async def _discover_single_location(
+        self,
+        query: str,
+        location: str,
+        radius_km: Optional[float] = None,
+        limit: int = 50,
+        preferred_provider: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Discover businesses for a single location from preferred provider or multi-source hybrid.
         """
         provider_name = (preferred_provider or "local_maps").lower()
 

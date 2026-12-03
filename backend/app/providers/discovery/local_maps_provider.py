@@ -256,23 +256,42 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
         }
 
     def _parse_location(self, address: str, default_location: str) -> tuple[Optional[str], Optional[str], Optional[str]]:
-        """Parse city, state, country from address string."""
+        """Parse clean city, state, country from address string (stripping JSON artifacts)."""
         city = None
         state = None
         country = None
 
+        def _clean_loc_token(val: Optional[str]) -> Optional[str]:
+            if not val:
+                return None
+            # Strip JSON key artifacts like '"postal_code": "226007"' or '"state": "Delhi"'
+            v = re.sub(r'^"?[a-zA-Z_]+"?\s*:\s*', '', val.strip())
+            v = v.strip(' "\'{},')
+            if not v or v.isdigit() or "postal_code" in v.lower():
+                return None
+            return v
+
         if address:
             parts = [p.strip() for p in address.split(",") if p.strip()]
-            if len(parts) >= 3:
-                country = parts[-1]
-                state_zip = parts[-2]
+            # Filter out postal_code fragments before indexing
+            clean_parts = []
+            for p in parts:
+                if "postal_code" in p.lower():
+                    continue
+                cleaned = _clean_loc_token(p)
+                if cleaned:
+                    clean_parts.append(cleaned)
+
+            if len(clean_parts) >= 3:
+                country = clean_parts[-1]
+                state_zip = clean_parts[-2]
                 state = re.sub(r'\d+', '', state_zip).strip() or state_zip
-                city = parts[-3]
-            elif len(parts) == 2:
-                city = parts[0]
-                country = parts[1]
-            elif len(parts) == 1:
-                city = parts[0]
+                city = clean_parts[-3]
+            elif len(clean_parts) == 2:
+                city = clean_parts[0]
+                country = clean_parts[1]
+            elif len(clean_parts) == 1:
+                city = clean_parts[0]
 
         if not city and default_location:
             loc_parts = [p.strip() for p in default_location.split(",") if p.strip()]
