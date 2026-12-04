@@ -101,11 +101,22 @@ class LeadExportService:
                 has_phone=has_phone,
             )
 
+        from collections import defaultdict
+        all_ids = [lead_dict["id"] for lead_dict in leads]
+        contacts_by_lead = defaultdict(list)
+        socials_by_lead = defaultdict(list)
+
+        if all_ids:
+            for c in db.query(LeadContact).filter(LeadContact.lead_id.in_(all_ids)).all():
+                contacts_by_lead[c.lead_id].append(c)
+            for s in db.query(LeadSocialProfile).filter(LeadSocialProfile.lead_id.in_(all_ids)).all():
+                socials_by_lead[s.lead_id].append(s)
+
         rows: List[List[str]] = []
         for lead_dict in leads:
             lead_id = lead_dict["id"]
-            contacts = db.query(LeadContact).filter(LeadContact.lead_id == lead_id).all()
-            socials = db.query(LeadSocialProfile).filter(LeadSocialProfile.lead_id == lead_id).all()
+            contacts = contacts_by_lead[lead_id]
+            socials = socials_by_lead[lead_id]
 
             phones = [c.normalized_value or c.original_value for c in contacts if c.contact_type == ContactType.PHONE]
             emails = [c.normalized_value or c.original_value for c in contacts if c.contact_type == ContactType.EMAIL]

@@ -58,19 +58,32 @@ const Leads = () => {
   const [scanningLeadId, setScanningLeadId] = useState<string | null>(null);
   const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
 
-  const buildExportParams = () => {
-    const params = new URLSearchParams();
-    if (filters.search.trim()) params.append('search', filters.search.trim());
-    if (filters.city.trim()) params.append('city', filters.city.trim());
-    if (filters.has_email !== undefined) params.append('has_email', String(filters.has_email));
-    if (filters.has_phone !== undefined) params.append('has_phone', String(filters.has_phone));
-    return params;
-  };
+  const handleExportFormat = async (format: 'csv' | 'excel' | 'pdf') => {
+    try {
+      const params: Record<string, string> = {};
+      if (filters.search.trim()) params.search = filters.search.trim();
+      if (filters.city.trim()) params.city = filters.city.trim();
+      if (filters.has_email !== undefined) params.has_email = String(filters.has_email);
+      if (filters.has_phone !== undefined) params.has_phone = String(filters.has_phone);
 
-  const handleExportFormat = (format: 'csv' | 'excel' | 'pdf') => {
-    const params = buildExportParams();
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-    window.open(`${apiUrl}/leads/export/${format}?${params.toString()}`, '_blank');
+      const res = await api.get(`/leads/export/${format}`, {
+        params,
+        responseType: 'blob',
+        timeout: 60000,
+      });
+      const ext = format === 'excel' ? 'xlsx' : format;
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', `leads_export.${ext}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error(`Export ${format} failed:`, err);
+      alert(`Failed to download ${format.toUpperCase()} file.`);
+    }
   };
 
   // Re-scan a single row

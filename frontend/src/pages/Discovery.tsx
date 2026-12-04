@@ -248,13 +248,15 @@ const Discovery = () => {
       const res = await api.post(
         `/leads/export/batch?format=${format}`,
         { lead_ids: leadIds },
-        { responseType: 'blob' }
+        { responseType: 'blob', timeout: 60000 }
       );
       const ext = format === 'excel' ? 'xlsx' : format;
+      const safeQ = (formData.query || 'leads').replace(/[^a-z0-9_-]/gi, '_');
+      const safeLoc = (formData.location || 'all').replace(/[^a-z0-9_-]/gi, '_');
       const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.setAttribute('download', `leads_${formData.query}_${formData.location}.${ext}`);
+      link.setAttribute('download', `leads_${safeQ}_${safeLoc}.${ext}`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
