@@ -19,6 +19,8 @@ EXPORT_HEADERS = [
     "Instagram",
     "Facebook",
     "Twitter / X",
+    "WhatsApp",
+    "Telegram",
     "Address",
     "City",
     "State",
@@ -125,6 +127,8 @@ class LeadExportService:
             instagram = next((s.profile_url for s in socials if s.platform == SocialPlatform.INSTAGRAM), "")
             facebook = next((s.profile_url for s in socials if s.platform == SocialPlatform.FACEBOOK), "")
             twitter_x = next((s.profile_url for s in socials if s.platform == SocialPlatform.X), "")
+            whatsapp = next((s.profile_url for s in socials if s.platform == SocialPlatform.WHATSAPP), "")
+            telegram = next((s.profile_url for s in socials if s.platform == SocialPlatform.TELEGRAM), "")
 
             rows.append([
                 _clean_cell(lead_dict.get("business_name")),
@@ -138,6 +142,8 @@ class LeadExportService:
                 _clean_cell(instagram),
                 _clean_cell(facebook),
                 _clean_cell(twitter_x),
+                _clean_cell(whatsapp),
+                _clean_cell(telegram),
                 _clean_cell(lead_dict.get("address")),
                 _clean_cell(lead_dict.get("city")),
                 _clean_cell(lead_dict.get("state")),
@@ -262,14 +268,15 @@ class LeadExportService:
         table_data = [[Paragraph(h, hdr_style) for h in pdf_headers]]
 
         for idx, r in enumerate(rows, start=1):
-            # r indices: 0=name, 1=cat, 2=primary_phone, 4=primary_email, 6=website, 12=city, 13=state
-            loc_str = ", ".join(p for p in [r[12], r[13]] if p)
+            # r indices: 0=name, 1=cat, 2=primary_phone, 4=primary_email, 6=website, 11=whatsapp, 14=city, 15=state
+            loc_str = ", ".join(p for p in [r[14], r[15]] if p)
+            phone_disp = r[2] + (f" (WA: {r[11]})" if r[11] else "")
             table_data.append([
                 Paragraph(str(idx), cell_style),
                 Paragraph(html_lib.escape(r[0][:70]), cell_style),
                 Paragraph(html_lib.escape(r[1][:40]), cell_style),
                 Paragraph(html_lib.escape(loc_str[:40]), cell_style),
-                Paragraph(html_lib.escape(r[2][:30]), cell_style),
+                Paragraph(html_lib.escape(phone_disp[:42]), cell_style),
                 Paragraph(html_lib.escape(r[4][:50]), cell_style),
                 Paragraph(html_lib.escape(r[6][:55]), cell_style),
             ])

@@ -69,6 +69,27 @@ def _record_email_open(token: str, request: Request, db: Session) -> Optional[Em
         email_record.open_count = (email_record.open_count or 0) + 1
         db.flush()
 
+        # Also update linked BusinessLead open metrics
+        try:
+            from app.models.business_lead import BusinessLead
+            from app.models.lead_contact import LeadContact
+            b_lead = None
+            if getattr(email_record, "lead_id", None):
+                b_lead = db.query(BusinessLead).filter(BusinessLead.id == email_record.lead_id).first()
+            if not b_lead and email_record.to_email:
+                lc = db.query(LeadContact).filter(
+                    func.lower(LeadContact.normalized_value) == email_record.to_email.lower().strip()
+                ).first()
+                if lc:
+                    b_lead = db.query(BusinessLead).filter(BusinessLead.id == lc.lead_id).first()
+            if b_lead:
+                b_lead.email_open_count = (b_lead.email_open_count or 0) + 1
+                b_lead.last_opened_at = now
+                if (b_lead.outreach_stage or "NEW") in ("NEW", "SENT"):
+                    b_lead.outreach_stage = "OPENED"
+        except Exception as le:
+            logger.debug(f"Could not update BusinessLead open metrics: {le}")
+
         client_ip = request.client.host if request.client else "unknown"
         user_agent = request.headers.get("user-agent", "unknown")
 

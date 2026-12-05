@@ -108,6 +108,76 @@ class DiscoveryService:
         return job
     
     @staticmethod
+    def _find_existing_duplicate_lead(db: Session, b_data: Dict[str, Any]) -> Optional[BusinessLead]:
+        """
+        Strictly check if a business candidate already exists in the DB to prevent
+        duplicate leads, double emails, and double follow-ups across repeated scans.
+        Checks: provider_external_id -> website domain -> phone (last 10 digits) -> normalized business_name.
+        """
+        import re
+        from urllib.parse import urlparse
+        from sqlalchemy import func
+
+        ext_id = (b_data.get("provider_external_id") or "").strip()
+        if ext_id:
+            hit = db.query(BusinessLead).filter(BusinessLead.provider_external_id == ext_id).first()
+            if hit:
+                return hit
+
+        SOCIAL_OR_DIR = (
+            "instagram.com", "facebook.com", "linkedin.com", "twitter.com", "x.com",
+            "youtube.com", "justdial.com", "practo.com", "wa.me", "whatsapp.com",
+            "t.me", "telegram.me", "google.com", "maps.google.com"
+        )
+        raw_site = (b_data.get("website") or "").strip()
+        if raw_site:
+            parsed = urlparse(raw_site if "://" in raw_site else f"https://{raw_site}")
+            domain = (parsed.hostname or "").lower().replace("www.", "").strip()
+            if domain and not any(sd in domain for sd in SOCIAL_OR_DIR):
+                hit = db.query(BusinessLead).filter(
+                    func.lower(BusinessLead.website).ilike(f"%{domain}%")
+                ).first()
+                if hit:
+                    return hit
+
+        raw_phone = (b_data.get("phone") or "").strip()
+        if raw_phone:
+            digits = re.sub(r"[^0-9]", "", raw_phone)
+            tail = digits[-10:] if len(digits) >= 10 else digits
+            if len(tail) >= 8:
+                lc = db.query(LeadContact).filter(
+                    LeadContact.contact_type == ContactType.PHONE,
+                    LeadContact.normalized_value.ilike(f"%{tail}%"),
+                ).first()
+                if lc:
+                    hit = db.query(BusinessLead).filter(BusinessLead.id == lc.lead_id).first()
+                    if hit:
+                        return hit
+
+        raw_name = (b_data.get("business_name") or "").strip()
+        norm_name = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", raw_name.lower())).strip()
+        if norm_name and len(norm_name) >= 3:
+            city = (b_data.get("city") or "").strip().lower()
+            candidates = db.query(BusinessLead).filter(
+                func.lower(BusinessLead.business_name) == raw_name.lower()
+            ).all()
+            if not candidates:
+                # Also check first token / fuzzy ilike for punctuation differences
+                first_word = norm_name.split()[0]
+                if len(first_word) >= 4:
+                    candidates = db.query(BusinessLead).filter(
+                        BusinessLead.business_name.ilike(f"%{first_word}%")
+                    ).limit(25).all()
+            for cand in candidates:
+                cand_norm = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", (cand.business_name or "").lower())).strip()
+                if cand_norm == norm_name:
+                    cand_city = (cand.city or "").strip().lower()
+                    if not city or not cand_city or city == cand_city or city in ("india", "all"):
+                        return cand
+
+        return None
+
+    @staticmethod
     async def _enrich_qualify_and_persist(
         db: Session,
         b_data: Dict[str, Any],
@@ -126,6 +196,17 @@ class DiscoveryService:
         business_name = b_data.get("business_name", "Unknown")
         website = (b_data.get("website") or "").strip()
         phone = (b_data.get("phone") or "").strip()
+
+        # 0. Strict Duplicate Check BEFORE enrichment/persistence
+        dup_lead = DiscoveryService._find_existing_duplicate_lead(db, b_data)
+        if dup_lead:
+            return {
+                "qualified": False,
+                "duplicate": True,
+                "business_name": business_name,
+                "score": 0,
+                "reason": f"Already in DB ('{dup_lead.business_name}') — skipped to avoid duplicate mail/follow-up",
+            }
 
         SOCIAL_OR_DIR = (
             "instagram.com", "facebook.com", "linkedin.com", "twitter.com", "x.com",
@@ -207,6 +288,24 @@ class DiscoveryService:
                 "score": score,
                 "reason": reason,
             }
+
+        # 4b. Post-enrichment email duplicate check (prevents same company under diff name getting emailed twice)
+        for em_item in valid_emails:
+            em_val = (em_item.get("email") or "").lower().strip()
+            if em_val:
+                from sqlalchemy import func
+                existing_em = db.query(LeadContact).filter(
+                    LeadContact.contact_type == ContactType.EMAIL,
+                    func.lower(LeadContact.normalized_value) == em_val,
+                ).first()
+                if existing_em:
+                    return {
+                        "qualified": False,
+                        "duplicate": True,
+                        "business_name": business_name,
+                        "score": 0,
+                        "reason": f"Email '{em_val}' already in DB — skipped to avoid duplicate outreach",
+                    }
 
         # 5. Qualified! Persist lead & enrichment data
         lead = await LeadService.create_or_update_lead(db, b_data)
@@ -413,10 +512,16 @@ class DiscoveryService:
                     )
 
                     if not res.get("qualified"):
-                        yield sse("status", {
-                            "step": "skipped",
-                            "message": f"⏭️ Skipped {business_name} — Not qualified (Score: {res.get('score', 0)}/100, {res.get('reason')})"
-                        })
+                        if res.get("duplicate"):
+                            yield sse("status", {
+                                "step": "skipped",
+                                "message": f"⏭️ Skipped duplicate {business_name} — {res.get('reason')}"
+                            })
+                        else:
+                            yield sse("status", {
+                                "step": "skipped",
+                                "message": f"⏭️ Skipped {business_name} — Not qualified (Score: {res.get('score', 0)}/100, {res.get('reason')})"
+                            })
                         continue
 
                     lead = res["lead"]
@@ -428,6 +533,9 @@ class DiscoveryService:
 
                     live_job.total_enriched = total_enriched
                     db.commit()
+
+                    whatsapp_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "WHATSAPP"), None)
+                    telegram_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "TELEGRAM"), None)
 
                     lead_payload = {
                         "id": str(lead.id),
@@ -446,6 +554,9 @@ class DiscoveryService:
                         "emails": valid_emails,
                         "phones": phones,
                         "social_profiles": socials,
+                        "whatsapp": whatsapp_url,
+                        "telegram": telegram_url,
+                        "whatsapp_numbers": enriched.get("whatsapp_numbers", []),
                         "quality_score": res.get("score", 70),
                         "sources_consulted": enriched.get("sources_consulted", []),
                         "key_people": enriched.get("key_people", []),

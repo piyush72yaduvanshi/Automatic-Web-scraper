@@ -84,4 +84,10 @@ celery_app.conf.beat_schedule = {
         'schedule': 180.0,
         'options': {'expires': 150}
     },
+    # Poll email replies & process 3-week weekly follow-ups - every 1 hour
+    'run-email-lifecycle-cycle': {
+        'task': 'app.workers.tasks.run_email_lifecycle_cycle',
+        'schedule': 3600.0,  # 1 hour
+        'options': {'expires': 3500}
+    },
 }

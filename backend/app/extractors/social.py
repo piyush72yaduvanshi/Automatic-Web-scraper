@@ -28,6 +28,19 @@ class SocialExtractor:
             re.compile(r'https?://(?:www\.)?(?:twitter|x)\.com/([a-zA-Z0-9_]+)/?', re.IGNORECASE),
             re.compile(r'(?:twitter|x)\.com/([a-zA-Z0-9_]+)', re.IGNORECASE),
         ],
+        "WHATSAPP": [
+            re.compile(r'https?://(?:www\.)?wa\.me/([0-9+]{7,18})', re.IGNORECASE),
+            re.compile(r'https?://(?:api|web)\.whatsapp\.com/send\?(?:[^"\'\s<>]*&)?phone=([0-9+]{7,18})', re.IGNORECASE),
+            re.compile(r'https?://chat\.whatsapp\.com/([a-zA-Z0-9]{10,32})', re.IGNORECASE),
+            re.compile(r'whatsapp://send\?(?:[^"\'\s<>]*&)?phone=([0-9+]{7,18})', re.IGNORECASE),
+        ],
+        "TELEGRAM": [
+            re.compile(r'https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/([a-zA-Z0-9_]{3,64})/?', re.IGNORECASE),
+            re.compile(r'(?:t\.me|telegram\.me)/([a-zA-Z0-9_]{3,64})', re.IGNORECASE),
+        ],
+        "YOUTUBE": [
+            re.compile(r'https?://(?:www\.)?youtube\.com/(@[a-zA-Z0-9_.-]+|channel/[a-zA-Z0-9_-]+|c/[a-zA-Z0-9_-]+)/?', re.IGNORECASE),
+        ],
     }
     
     # Paths to exclude (personal profiles, pages, etc.)
@@ -132,7 +145,32 @@ class SocialExtractor:
                     # Normalize twitter.com to x.com
                     handle = path.split('/')[0]
                     return f"https://www.x.com/{handle}/"
-            
+
+            elif platform == "WHATSAPP":
+                # Extract phone number from wa.me/9198... or ?phone=9198...
+                if "chat.whatsapp.com" in parsed.netloc.lower() and path:
+                    return f"https://chat.whatsapp.com/{path.split('/')[0]}"
+                if "phone=" in url:
+                    m = re.search(r'phone=([0-9+]{7,18})', url)
+                    if m:
+                        digits = re.sub(r'[^0-9]', '', m.group(1))
+                        if len(digits) >= 7:
+                            return f"https://wa.me/{digits}"
+                if path:
+                    digits = re.sub(r'[^0-9]', '', path.split('/')[0])
+                    if len(digits) >= 7:
+                        return f"https://wa.me/{digits}"
+
+            elif platform == "TELEGRAM":
+                if path:
+                    handle = path.split('/')[0]
+                    if handle.lower() not in {"share", "iv", "s", "joinchat", "addstickers"}:
+                        return f"https://t.me/{handle}"
+
+            elif platform == "YOUTUBE":
+                if path:
+                    return f"https://www.youtube.com/{path}"
+
             return None
             
         except Exception:
@@ -184,3 +222,23 @@ class SocialExtractor:
                 unique.append(profile)
         
         return unique
+
+    @classmethod
+    def extract_whatsapp_numbers(cls, text: str) -> List[str]:
+        """Extract dedicated WhatsApp phone numbers from links and explicit 'WhatsApp: ...' text."""
+        if not text:
+            return []
+        found: List[str] = []
+        seen = set()
+        patterns = [
+            r'wa\.me/([0-9]{7,15})',
+            r'whatsapp\.com/send\?(?:[^"\'\s<>]*&)?phone=([0-9+]{7,18})',
+            r'(?:whatsapp|wa|w\.app)\s*(?:no\.?|number|us|chat|on)?\s*[:\-]?\s*(\+?[0-9][0-9\s\-()]{7,16}[0-9])',
+        ]
+        for pat in patterns:
+            for m in re.finditer(pat, text, re.IGNORECASE):
+                digits = re.sub(r'[^0-9]', '', m.group(1))
+                if 8 <= len(digits) <= 15 and digits not in seen:
+                    seen.add(digits)
+                    found.append(f"+{digits}" if not m.group(1).strip().startswith("0") else digits)
+        return found

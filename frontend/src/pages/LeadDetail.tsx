@@ -9,6 +9,7 @@ import {
   Linkedin,
   Facebook,
   Twitter,
+  MessageCircle,
   Zap,
   Loader2,
   Copy,
@@ -120,6 +121,10 @@ const LeadDetail = () => {
       case 'X':
       case 'TWITTER':
         return Twitter;
+      case 'WHATSAPP':
+        return MessageCircle;
+      case 'TELEGRAM':
+        return Send;
       default:
         return ExternalLink;
     }

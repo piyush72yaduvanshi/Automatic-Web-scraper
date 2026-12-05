@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Text, DateTime, Index, Float, Boolean
+from sqlalchemy import Column, String, Text, DateTime, Index, Float, Boolean, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -52,6 +52,18 @@ class BusinessLead(Base):
     crm_conversion_date = Column(DateTime, nullable=True)
     email_enrichment_status = Column(String(50), default='pending', server_default='pending')
     last_automation_run = Column(DateTime, nullable=True)
+
+    # Email Tracking & 3-Week Follow-up / Human Manual / Remove Lifecycle
+    outreach_stage = Column(String(50), default='NEW', server_default='NEW', index=True)
+    followup_count = Column(Integer, default=0, server_default='0')
+    last_email_sent_at = Column(DateTime, nullable=True)
+    next_followup_at = Column(DateTime, nullable=True, index=True)
+    last_opened_at = Column(DateTime, nullable=True)
+    email_open_count = Column(Integer, default=0, server_default='0')
+    replied_at = Column(DateTime, nullable=True)
+    reply_snippet = Column(Text, nullable=True)
+    human_takeover_at = Column(DateTime, nullable=True)
+    moved_to_remove_at = Column(DateTime, nullable=True, index=True)
     
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

@@ -15,6 +15,7 @@ const Contacts = lazy(() => import('./pages/Contacts'));
 const DealsPipeline = lazy(() => import('./pages/DealsPipeline'));
 const ResearchIntel = lazy(() => import('./pages/ResearchIntel'));
 const OutreachApprovals = lazy(() => import('./pages/OutreachApprovals'));
+const EmailTrackerView = lazy(() => import('./pages/EmailTrackerView'));
 const Conversations = lazy(() => import('./pages/Conversations'));
 const TasksMeetings = lazy(() => import('./pages/TasksMeetings'));
 const AIAgents = lazy(() => import('./pages/AIAgents'));
@@ -95,6 +96,7 @@ function App() {
             <Route path="campaigns" element={<CampaignsView />} />
             <Route path="sequences" element={<SequencesView />} />
             <Route path="outreach" element={<OutreachApprovals />} />
+            <Route path="email-tracker" element={<EmailTrackerView />} />
             <Route path="conversations" element={<Conversations />} />
 
             {/* Marketing & SEO */}

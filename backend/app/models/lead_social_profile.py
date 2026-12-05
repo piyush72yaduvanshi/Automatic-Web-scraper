@@ -16,6 +16,9 @@ class SocialPlatform(str, Enum):
     LINKEDIN = "LINKEDIN"
     FACEBOOK = "FACEBOOK"
     X = "X"
+    WHATSAPP = "WHATSAPP"
+    TELEGRAM = "TELEGRAM"
+    YOUTUBE = "YOUTUBE"
 
 
 class LeadSocialProfile(Base):

@@ -16,6 +16,7 @@ from datetime import datetime
 import uuid
 import logging
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from app.core.config import settings
 from app.models.crm import Email, Activity
@@ -40,6 +41,80 @@ class IMAPReplyTrackerService:
             and settings.IMAP_USER
             and settings.IMAP_PASSWORD
         )
+
+    @classmethod
+    def _find_or_create_human_manual_conversation(
+        cls,
+        db: Session,
+        matched_email: Email,
+        sender_email: str,
+        subject: str,
+        body_text: str,
+    ) -> Conversation:
+        """Link reply to BusinessLead (HUMAN_MANUAL), stop follow-ups, and return Conversation."""
+        from app.models.business_lead import BusinessLead
+        from app.models.lead_contact import LeadContact
+
+        now = datetime.utcnow()
+        lead_uuid = getattr(matched_email, "lead_id", None)
+        b_lead = None
+        if lead_uuid:
+            b_lead = db.query(BusinessLead).filter(BusinessLead.id == lead_uuid).first()
+        if not b_lead and sender_email:
+            lc = db.query(LeadContact).filter(
+                func.lower(LeadContact.normalized_value) == sender_email.lower().strip()
+            ).first()
+            if lc:
+                b_lead = db.query(BusinessLead).filter(BusinessLead.id == lc.lead_id).first()
+
+        if b_lead:
+            b_lead.replied_at = now
+            b_lead.reply_snippet = (body_text or "")[:500]
+            if (b_lead.outreach_stage or "") != "MANUAL_ACTIVE":
+                b_lead.outreach_stage = "HUMAN_MANUAL"
+            b_lead.next_followup_at = None  # Stop all weekly follow-ups immediately
+
+        conv = None
+        if b_lead:
+            conv = db.query(Conversation).filter(
+                Conversation.lead_id == b_lead.id,
+                Conversation.channel == "EMAIL",
+            ).first()
+        if not conv and matched_email.contact_id:
+            conv = db.query(Conversation).filter(
+                Conversation.contact_id == matched_email.contact_id,
+                Conversation.channel == "EMAIL",
+            ).first()
+        if not conv and sender_email:
+            conv = db.query(Conversation).filter(
+                func.lower(Conversation.recipient_email) == sender_email.lower().strip(),
+                Conversation.channel == "EMAIL",
+            ).first()
+
+        if not conv:
+            conv = Conversation(
+                id=uuid.uuid4(),
+                channel="EMAIL",
+                contact_id=matched_email.contact_id,
+                company_id=matched_email.company_id,
+                lead_id=b_lead.id if b_lead else None,
+                recipient_email=sender_email,
+                human_manual=True,
+                subject=subject or matched_email.subject,
+                status="ACTIVE",
+                last_message_at=now,
+            )
+            db.add(conv)
+            db.flush()
+        else:
+            conv.human_manual = True
+            if b_lead and not conv.lead_id:
+                conv.lead_id = b_lead.id
+            if sender_email and not conv.recipient_email:
+                conv.recipient_email = sender_email
+            conv.last_message_at = now
+
+        return conv
 
     @classmethod
     def _decode_header_str(cls, header_val: Optional[str]) -> str:
@@ -195,7 +270,7 @@ class IMAPReplyTrackerService:
                 # 2. Fallback correlation: Match by recipient email where direction was OUTBOUND
                 if not matched_email and sender_email:
                     matched_email = db.query(Email).filter(
-                        Email.to_email == sender_email,
+                        func.lower(Email.to_email) == sender_email,
                         Email.direction == "OUTBOUND",
                         Email.status.in_(["sent", "delivered", "opened", "clicked"]),
                     ).order_by(Email.sent_at.desc()).first()
@@ -205,26 +280,13 @@ class IMAPReplyTrackerService:
                     matched_email.status = "replied"
                     matched_email.replied_at = datetime.utcnow()
 
-                    # Find or initialize threaded Conversation
-                    conv = None
-                    if matched_email.contact_id:
-                        conv = db.query(Conversation).filter(
-                            Conversation.contact_id == matched_email.contact_id,
-                            Conversation.channel == "EMAIL",
-                        ).first()
-
-                    if not conv:
-                        conv = Conversation(
-                            id=uuid.uuid4(),
-                            channel="EMAIL",
-                            contact_id=matched_email.contact_id,
-                            company_id=matched_email.company_id,
-                            subject=subject or matched_email.subject,
-                            status="ACTIVE",
-                            last_message_at=datetime.utcnow(),
-                        )
-                        db.add(conv)
-                        db.flush()
+                    conv = cls._find_or_create_human_manual_conversation(
+                        db=db,
+                        matched_email=matched_email,
+                        sender_email=sender_email,
+                        subject=subject,
+                        body_text=body_text,
+                    )
 
                     # Trigger Reply Intelligence (Categorization, Stop Conditions, CRM alerts)
                     intel_result = await ReplyIntelligenceService.process_incoming_message(
@@ -317,7 +379,7 @@ class IMAPReplyTrackerService:
         mailpit_url = getattr(settings, "MAILPIT_API_URL", "http://127.0.0.1:8025").rstrip("/")
         matched_results = []
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
                 res = await client.get(f"{mailpit_url}/api/v1/messages")
                 if res.status_code != 200:
                     return {"checked_messages": 0, "matched_replies": 0, "replies": []}
@@ -357,7 +419,7 @@ class IMAPReplyTrackerService:
                                 break
                     if not matched_email and sender_email:
                         matched_email = db.query(Email).filter(
-                            Email.to_email == sender_email,
+                            func.lower(Email.to_email) == sender_email,
                             Email.direction == "OUTBOUND",
                             Email.status.in_(["sent", "delivered", "opened", "clicked"]),
                         ).order_by(Email.sent_at.desc()).first()
@@ -366,25 +428,13 @@ class IMAPReplyTrackerService:
                         matched_email.status = "replied"
                         matched_email.replied_at = datetime.utcnow()
 
-                        conv = None
-                        if matched_email.contact_id:
-                            conv = db.query(Conversation).filter(
-                                Conversation.contact_id == matched_email.contact_id,
-                                Conversation.channel == "EMAIL",
-                            ).first()
-
-                        if not conv:
-                            conv = Conversation(
-                                id=uuid.uuid4(),
-                                channel="EMAIL",
-                                contact_id=matched_email.contact_id,
-                                company_id=matched_email.company_id,
-                                subject=subject or matched_email.subject,
-                                status="ACTIVE",
-                                last_message_at=datetime.utcnow(),
-                            )
-                            db.add(conv)
-                            db.flush()
+                        conv = cls._find_or_create_human_manual_conversation(
+                            db=db,
+                            matched_email=matched_email,
+                            sender_email=sender_email,
+                            subject=subject,
+                            body_text=body_text,
+                        )
 
                         intel_result = await ReplyIntelligenceService.process_incoming_message(
                             conversation_id=str(conv.id),

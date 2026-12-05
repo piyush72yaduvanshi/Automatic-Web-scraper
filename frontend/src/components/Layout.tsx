@@ -76,6 +76,7 @@ const Layout = () => {
         { path: '/campaigns', label: 'Campaign Engine', icon: Target },
         { path: '/sequences', label: 'Follow-up Sequences', icon: ListOrdered },
         { path: '/outreach', label: 'Approval Queue', icon: Send },
+        { path: '/email-tracker', label: 'Email Tracker & Manual', icon: Mail, badge: '3-Wk + Reply' },
         { path: '/conversations', label: 'Unified Inbox', icon: MessageSquare },
       ],
     },

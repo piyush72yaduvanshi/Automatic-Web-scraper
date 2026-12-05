@@ -96,3 +96,59 @@ def init_db() -> None:
             logger.warning(f"Could not enable pgvector extension on database engine: {e}")
 
     Base.metadata.create_all(bind=engine)
+    _ensure_outreach_tracking_columns()
+
+
+def _ensure_outreach_tracking_columns() -> None:
+    """Idempotently add email-tracking & 3-week follow-up columns to existing tables."""
+    column_migrations = [
+        ("business_leads", "outreach_stage", "VARCHAR(50) DEFAULT 'NEW'"),
+        ("business_leads", "followup_count", "INTEGER DEFAULT 0"),
+        ("business_leads", "last_email_sent_at", "TIMESTAMP"),
+        ("business_leads", "next_followup_at", "TIMESTAMP"),
+        ("business_leads", "last_opened_at", "TIMESTAMP"),
+        ("business_leads", "email_open_count", "INTEGER DEFAULT 0"),
+        ("business_leads", "replied_at", "TIMESTAMP"),
+        ("business_leads", "reply_snippet", "TEXT"),
+        ("business_leads", "human_takeover_at", "TIMESTAMP"),
+        ("business_leads", "moved_to_remove_at", "TIMESTAMP"),
+        ("emails", "lead_id", "UUID"),
+        ("emails", "followup_number", "INTEGER DEFAULT 0"),
+        ("conversations", "lead_id", "UUID"),
+        ("conversations", "recipient_email", "VARCHAR(255)"),
+        ("conversations", "human_manual", "BOOLEAN DEFAULT FALSE"),
+    ]
+    is_sqlite = db_url.startswith("sqlite")
+    try:
+        with engine.connect() as conn:
+            for table_name, col_name, col_def in column_migrations:
+                try:
+                    if is_sqlite:
+                        existing = [
+                            row[1]
+                            for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
+                        ]
+                        if col_name not in existing:
+                            sqlite_def = col_def.replace("UUID", "CHAR(36)").replace("TIMESTAMP", "DATETIME")
+                            conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {sqlite_def}"))
+                    else:
+                        conn.execute(
+                            text(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+                        )
+                except Exception as col_err:
+                    logger.debug(f"Column migration notice ({table_name}.{col_name}): {col_err}")
+            if not is_sqlite:
+                conn.commit()
+    except Exception as e:
+        logger.warning(f"Outreach tracking column migration notice: {e}")
+
+    if not is_sqlite:
+        try:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as ac_conn:
+                for val in ("WHATSAPP", "TELEGRAM", "YOUTUBE"):
+                    try:
+                        ac_conn.execute(text(f"ALTER TYPE socialplatform ADD VALUE IF NOT EXISTS '{val}'"))
+                    except Exception:
+                        pass
+        except Exception as enum_err:
+            logger.debug(f"SocialPlatform enum migration notice: {enum_err}")

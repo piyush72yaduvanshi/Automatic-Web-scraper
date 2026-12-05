@@ -112,6 +112,7 @@ def send_outreach_email_task(
     lead_id: str = None,
     campaign_id: str = None,
     sender_email: str = None,
+    followup_number: int = 0,
 ):
     """
     Celery background task for asynchronous email outreach dispatching.
@@ -122,7 +123,7 @@ def send_outreach_email_task(
     from app.models.business_lead import BusinessLead
     from app.models.outreach import OutreachApproval, SuppressionRecord
     from app.services.webhook_service import WebhookService
-    from datetime import datetime
+    from datetime import datetime, timedelta
     import uuid
 
     db = self.session
@@ -158,9 +159,18 @@ def send_outreach_email_task(
     # Persist in DB
     message_id = send_result.get("message_id") or SMTPProvider.generate_message_id()
 
+    parsed_lead_uuid = None
+    if lead_id:
+        try:
+            parsed_lead_uuid = uuid.UUID(str(lead_id))
+        except Exception:
+            parsed_lead_uuid = None
+
     email_record = Email(
         to_email=to_email,
         from_email=sender_email or "outreach@crm.internal",
+        lead_id=parsed_lead_uuid,
+        followup_number=followup_number or 0,
         subject=subject,
         body_html=body_html,
         body_text=body_text,
@@ -182,17 +192,28 @@ def send_outreach_email_task(
             appr.sent_at = datetime.utcnow()
             appr.error_message = None
 
-    if lead_id:
+    if parsed_lead_uuid:
         b_lead = db.query(BusinessLead).filter(
-            BusinessLead.id == uuid.UUID(str(lead_id))
+            BusinessLead.id == parsed_lead_uuid
         ).first()
         if b_lead:
+            now = datetime.utcnow()
             b_lead.status = "contacted"
             b_lead.outreach_enrolled = True
-            b_lead.last_automation_run = datetime.utcnow()
+            b_lead.last_automation_run = now
+            b_lead.last_email_sent_at = now
+            if followup_number and followup_number > 0:
+                b_lead.followup_count = followup_number
+                b_lead.outreach_stage = f"FOLLOWUP_{followup_number}"
+            else:
+                if (b_lead.outreach_stage or "NEW") == "NEW":
+                    b_lead.outreach_stage = "SENT"
+            # Schedule next weekly reminder check in 7 days unless already in Human Manual
+            if b_lead.outreach_stage not in ("HUMAN_MANUAL", "MANUAL_ACTIVE", "COLD_REMOVE"):
+                b_lead.next_followup_at = now + timedelta(days=7)
             db.add(Activity(
                 activity_type="EMAIL",
-                title=f"Outreach Email Sent: {subject}",
+                title=f"Outreach Email Sent (Wk {followup_number or 0}): {subject}",
                 description=f"Delivered via Celery Queue to {to_email}. Tracking token: {tracking_token}",
                 lead_id=b_lead.id,
             ))
@@ -229,5 +250,39 @@ def send_outreach_email_task(
         "task_id": self.request.id,
         "recipient": to_email,
         "message_id": message_id,
+    }
+
+
+@celery_app.task(
+    base=DatabaseTask,
+    bind=True,
+    name="app.workers.tasks.run_email_lifecycle_cycle",
+)
+def run_email_lifecycle_cycle(self):
+    """
+    Periodic 3-week follow-up & reply-polling lifecycle task:
+    1. Polls IMAP/Mailpit for client replies -> moves them to Human Manual.
+    2. Sends Week 1 / 2 / 3 reminders (every 7 days) for opened-no-reply and not-opened leads.
+    3. Moves leads with no reply after 3 weeks into the Remove section (datewise).
+    """
+    from app.services.imap_reply_tracker import IMAPReplyTrackerService
+    from app.services.followup_lifecycle_service import FollowupLifecycleService
+
+    db = self.session
+    reply_res = {}
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            reply_res = loop.run_until_complete(IMAPReplyTrackerService.poll_replies(db=db, limit=100))
+        finally:
+            loop.close()
+    except Exception as exc:
+        logger.warning(f"Reply polling cycle warning: {exc}")
+
+    followup_res = FollowupLifecycleService.process_weekly_followups(db=db)
+    return {
+        "replies": reply_res,
+        "followups": followup_res,
     }
 

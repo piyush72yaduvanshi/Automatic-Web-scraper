@@ -282,6 +282,8 @@ class Email(Base):
     contact_id = Column(GUID(), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
     company_id = Column(GUID(), ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True)
     deal_id = Column(GUID(), ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+    lead_id = Column(GUID(), nullable=True, index=True)
+    followup_number = Column(Integer, default=0, server_default="0")
     subject = Column(String(500), nullable=True)
     to_email = Column(String(255), nullable=True, index=True)
     from_email = Column(String(255), nullable=True)

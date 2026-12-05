@@ -221,6 +221,9 @@ class MultiSourceEnricher:
             "emails": unique_emails,
             "phones": unique_phones,
             "social_profiles": unique_socials,
+            "whatsapp_numbers": SocialExtractor.extract_whatsapp_numbers(
+                " ".join([website_text] + raw_snippets + [s.get("url", "") for s in unique_socials])
+            ),
             "evidence": evidence_records,
             "ai_insights": ai_insights,
             "quality_score": ai_insights.get("quality_score", 50),
@@ -278,10 +281,25 @@ class MultiSourceEnricher:
                         except Exception:
                             pass
 
-                    # Extract emails, phones, socials from homepage direct HTML
+                    # Extract emails, phones, socials, and WhatsApp numbers from homepage direct HTML
                     all_emails.extend(EmailExtractor.extract_from_html(html, website_url))
                     all_phones.extend(PhoneExtractor.extract_from_html(html, website_url))
                     all_socials.extend(SocialExtractor.extract_from_html(html, website_url))
+                    for wa_num in SocialExtractor.extract_whatsapp_numbers(html):
+                        wa_digits = re.sub(r"[^0-9]", "", wa_num)
+                        if wa_digits:
+                            all_socials.append({
+                                "platform": "WHATSAPP",
+                                "url": f"https://wa.me/{wa_digits}",
+                                "source_url": website_url,
+                                "verification_status": "whatsapp_verified",
+                            })
+                            all_phones.append({
+                                "original": wa_num,
+                                "normalized": wa_num,
+                                "source_url": website_url,
+                                "verification_status": "whatsapp_verified",
+                            })
 
         except Exception as e:
             print(f"[MultiSourceEnricher] Direct scrape failed for {website_url}: {e}")

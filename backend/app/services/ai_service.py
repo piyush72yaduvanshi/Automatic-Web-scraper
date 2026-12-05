@@ -14,6 +14,17 @@ class AIService:
     Supports Google Gemini API, OpenRouter API, and Heuristic NLP Fallback.
     """
 
+    SYSTEM_PROMPT = (
+        "You are an expert B2B Lead Intelligence & Contact Extraction Analyst working for "
+        "MINDMANTHAN SOFTWARE SOLUTIONS (custom software development, web & mobile applications, "
+        "ERP/CRM systems, and business process automation). "
+        "Your job is to: (1) extract only real, verified business contact details (emails, office/mobile "
+        "phones, dedicated WhatsApp numbers/links, Telegram handles/links, and social profiles) from the "
+        "provided text without fabricating anything, (2) identify the business's operational pain points "
+        "that software or automation can solve, and (3) score lead quality 0-100 objectively. "
+        "Always respond with pure, valid JSON matching the requested schema."
+    )
+
     @classmethod
     def is_configured(cls, custom_key: Optional[str] = None) -> bool:
         """Check if any AI provider is configured."""
@@ -77,6 +88,9 @@ class AIService:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
 
         payload = {
+            "systemInstruction": {
+                "parts": [{"text": cls.SYSTEM_PROMPT}]
+            },
             "contents": [
                 {
                     "parts": [{"text": prompt}]
@@ -120,7 +134,7 @@ class AIService:
         payload = {
             "model": settings.OPENROUTER_MODEL or "google/gemini-2.0-flash-001",
             "messages": [
-                {"role": "system", "content": "You are a professional B2B lead intelligence and contact extraction specialist. Always respond with pure JSON."},
+                {"role": "system", "content": cls.SYSTEM_PROMPT},
                 {"role": "user", "content": prompt}
             ],
             "response_format": {"type": "json_object"},
@@ -176,12 +190,18 @@ Extract and return ONLY a valid JSON object matching this schema:
     "LINKEDIN": "https://...",
     "INSTAGRAM": "https://...",
     "FACEBOOK": "https://...",
-    "X": "https://..."
+    "X": "https://...",
+    "WHATSAPP": "https://wa.me/...",
+    "TELEGRAM": "https://t.me/...",
+    "YOUTUBE": "https://youtube.com/..."
   }},
+  "whatsapp_numbers": ["+91..."],
+  "pain_points": ["e.g. Manual booking/dispatch tracking, no online portal"],
+  "recommended_pitch": "1-sentence tailored software/automation pitch for MINDMANTHAN SOFTWARE SOLUTIONS",
   "quality_score": 85,
   "quality_reason": "Brief reason for this score (0-100)"
 }}
-Ensure quality_score is an integer between 0 and 100 based on the richness and authenticity of available contact data."""
+Ensure quality_score is an integer between 0 and 100 based on the richness and authenticity of available contact data. Never invent emails, phone numbers, WhatsApp, or Telegram links that are not present in the input."""
 
     @classmethod
     def _heuristic_analysis(

@@ -629,22 +629,31 @@ const Discovery = () => {
                         </div>
                       ) : null}
 
-                      {/* Socials */}
+                      {/* Socials (including WhatsApp & Telegram) */}
                       {lead.social_profiles && lead.social_profiles.length > 0 ? (
-                        <div className="flex flex-wrap gap-2 items-center pt-0.5">
+                        <div className="flex flex-wrap gap-1.5 items-center pt-0.5">
                           <Share2 className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" />
-                          {lead.social_profiles.slice(0, 3).map((soc, i) => (
-                            <a
-                              key={i}
-                              href={soc.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2 py-0.5 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 text-xs rounded-md border border-purple-500/20 inline-flex items-center gap-1"
-                            >
-                              <span>{soc.platform}</span>
-                              <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
-                          ))}
+                          {lead.social_profiles.slice(0, 6).map((soc, i) => {
+                            const plat = (soc.platform || '').toUpperCase();
+                            const badgeStyle =
+                              plat === 'WHATSAPP'
+                                ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border-emerald-500/30'
+                                : plat === 'TELEGRAM'
+                                ? 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 border-sky-500/30'
+                                : 'bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 border-purple-500/20';
+                            return (
+                              <a
+                                key={i}
+                                href={soc.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`px-2 py-0.5 text-xs rounded-md border inline-flex items-center gap-1 ${badgeStyle}`}
+                              >
+                                <span>{soc.platform}</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            );
+                          })}
                         </div>
                       ) : null}
                     </div>

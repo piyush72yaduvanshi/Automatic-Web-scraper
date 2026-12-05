@@ -93,6 +93,9 @@ class Conversation(Base):
     subject = Column(String(500), nullable=True)
     contact_id = Column(GUID(), nullable=True, index=True)
     company_id = Column(GUID(), nullable=True, index=True)
+    lead_id = Column(GUID(), nullable=True, index=True)
+    recipient_email = Column(String(255), nullable=True, index=True)
+    human_manual = Column(Boolean, default=False, server_default="false", index=True)
     status = Column(String(50), default="ACTIVE", index=True)  # ACTIVE, CLOSED, ARCHIVED
     last_message_at = Column(DateTime, default=datetime.utcnow, index=True)
 

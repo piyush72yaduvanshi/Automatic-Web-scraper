@@ -34,6 +34,7 @@ class EmailQueueService:
         sender_email: Optional[str] = None,
         delay_seconds: int = 0,
         max_retries: int = 5,
+        followup_number: int = 0,
         db: Optional[Session] = None,
     ) -> Dict[str, Any]:
         """
@@ -85,6 +86,7 @@ class EmailQueueService:
                 "lead_id": str(lead_id) if lead_id else None,
                 "campaign_id": str(campaign_id) if campaign_id else None,
                 "sender_email": sender_email or getattr(settings, "SMTP_FROM_EMAIL", "outreach@crm.internal"),
+                "followup_number": followup_number,
             },
             countdown=delay_seconds,
         )
