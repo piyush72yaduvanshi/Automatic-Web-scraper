@@ -63,6 +63,8 @@ const WorkflowMonitor = lazy(() => import('./pages/WorkflowMonitor'));
 const WebhooksView = lazy(() => import('./pages/WebhooksView'));
 const StorageMediaView = lazy(() => import('./pages/StorageMediaView'));
 const SocialLeadsView = lazy(() => import('./pages/SocialLeadsView'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const SdkDocsView = lazy(() => import('./pages/SdkDocsView'));
 
 const PageLoader: React.FC = () => (
   <div className="flex items-center justify-center min-h-[400px]">
@@ -78,8 +80,14 @@ function App() {
     <BrowserRouter>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Dashboard />} />
+          {/* Standalone Full-Screen Landing & Docs (No Sidebar) */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/landing" element={<LandingPage />} />
+          <Route path="/docs" element={<SdkDocsView standalone />} />
+
+          {/* Full Dashboard Panel Shell (With Sidebar) */}
+          <Route element={<Layout />}>
+            <Route path="panel" element={<Dashboard />} />
             <Route path="discovery" element={<Discovery />} />
             <Route path="jobs" element={<Jobs />} />
             <Route path="leads" element={<Leads />} />
@@ -122,6 +130,7 @@ function App() {
             <Route path="analytics" element={<AnalyticsView />} />
             <Route path="integrations" element={<IntegrationsView />} />
             <Route path="settings" element={<SettingsView />} />
+            <Route path="sdk-docs" element={<SdkDocsView />} />
           </Route>
         </Routes>
       </Suspense>

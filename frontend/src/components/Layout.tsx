@@ -42,6 +42,7 @@ import {
   Inbox,
   MailOpen,
   ChevronDown,
+  Code2,
 } from 'lucide-react';
 
 const Layout = () => {
@@ -79,7 +80,7 @@ const Layout = () => {
     {
       label: 'Prospecting',
       items: [
-        { path: '/', label: 'Command Center', icon: LayoutDashboard },
+        { path: '/panel', label: 'Command Center', icon: LayoutDashboard },
         { path: '/discovery', label: 'Lead Discovery', icon: Search },
         { path: '/leads', label: 'Leads Directory', icon: Users },
         { path: '/jobs', label: 'Batch Jobs', icon: Briefcase },
@@ -136,6 +137,8 @@ const Layout = () => {
         { path: '/reports', label: 'Reports', icon: FileBarChart },
         { path: '/monitoring', label: 'System Monitor', icon: Cpu },
         { path: '/integrations', label: 'Integrations', icon: Sliders },
+        { path: '/docs', label: 'SDK & Webhook Docs', icon: Code2 },
+        { path: '/', label: 'Landing Page', icon: Sparkles },
         { path: '/settings', label: 'Settings', icon: Settings },
       ],
     },

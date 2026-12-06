@@ -152,7 +152,12 @@ class AiSalesCrm:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
 
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            if "localhost" in self.base_url or "127.0.0.1" in self.base_url:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                resp_ctx = opener.open(req, timeout=self.timeout)
+            else:
+                resp_ctx = urllib.request.urlopen(req, timeout=self.timeout)
+            with resp_ctx as resp:
                 resp_text = resp.read().decode("utf-8")
                 return json.loads(resp_text) if resp_text else {}
         except urllib.error.HTTPError as e:
