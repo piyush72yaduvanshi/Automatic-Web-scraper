@@ -6,143 +6,114 @@ import {
   DollarSign,
   Users,
   Cpu,
-  Building2,
+  MailOpen,
 } from 'lucide-react';
 
 const AnalyticsView: React.FC = () => {
   const { data: analytics, isLoading } = useQuery<any>({
     queryKey: ['analytics_overview'],
-    queryFn: async () => {
-      const res = await api.get('/analytics/overview');
-      return res.data;
-    },
+    queryFn: async () => (await api.get('/analytics/overview')).data,
     refetchInterval: 15000,
   });
 
   if (isLoading || !analytics) {
-    return <div className="p-12 text-center text-sm text-slate-500">Loading system analytics...</div>;
+    return <div className="p-12 text-center text-sm text-slate-400">Loading system analytics...</div>;
   }
 
   const { leads, pipeline, tasks_and_calendar, outreach, ai_telemetry } = analytics;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <BarChart3 className="w-6 h-6 text-blue-600" />
-          Sales & Platform Analytics
+      <div className="border-b border-slate-800 pb-5">
+        <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
+          <BarChart3 className="w-6 h-6 text-indigo-400" />
+          Sales &amp; Platform Analytics
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Objective performance KPIs computed from stored lead records, pipeline deals, and AI execution runs.
+        <p className="text-sm text-slate-400 mt-1">
+          Objective performance KPIs computed from stored lead records, pipeline deals, outreach, and AI runs.
         </p>
       </div>
 
-      {/* Top 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
+        <div className="bg-[#0E1424] p-5 rounded-xl border border-slate-800">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
             <span>Total Discovered Leads</span>
-            <Users className="w-4 h-4 text-blue-600" />
+            <Users className="w-4 h-4 text-indigo-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">{leads.total}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            <span className="font-semibold text-emerald-600">{leads.qualified}</span> Qualified ({leads.average_qualification_score} avg score)
+          <div className="mt-2 text-2xl font-bold text-white">{leads?.total ?? 0}</div>
+          <div className="mt-1 text-xs text-slate-400">
+            <span className="font-semibold text-emerald-400">{leads?.qualified ?? 0}</span> Qualified ({leads?.average_qualification_score ?? 0} avg score)
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
+        <div className="bg-[#0E1424] p-5 rounded-xl border border-slate-800">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
             <span>Open Pipeline Value</span>
-            <DollarSign className="w-4 h-4 text-emerald-600" />
+            <DollarSign className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">${pipeline.open_pipeline_value.toLocaleString()}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            {pipeline.active_deals_count} active sales deals in pipeline
+          <div className="mt-2 text-2xl font-bold text-white">
+            ${(pipeline?.open_pipeline_value ?? 0).toLocaleString()}
           </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Closed Revenue Won</span>
-            <TrendingUp className="w-4 h-4 text-indigo-600" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-600">${pipeline.won_value.toLocaleString()}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            {pipeline.won_deals_count} deals won ({pipeline.lost_deals_count} lost)
+          <div className="mt-1 text-xs text-slate-400">
+            {pipeline?.total_deals ?? 0} deals • {pipeline?.won_deals ?? 0} won
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>AI Execution Success</span>
-            <Cpu className="w-4 h-4 text-purple-600" />
+        <div className="bg-[#0E1424] p-5 rounded-xl border border-slate-800">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
+            <span>Outreach Activity</span>
+            <MailOpen className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">{ai_telemetry.success_rate}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            {ai_telemetry.total_agent_runs} total runs (${ai_telemetry.estimated_cost_usd} est. cost)
+          <div className="mt-2 text-2xl font-bold text-white">{outreach?.emails_sent ?? 0}</div>
+          <div className="mt-1 text-xs text-slate-400">
+            {outreach?.replied_count ?? 0} replies • {outreach?.pending_approvals ?? 0} pending
+          </div>
+        </div>
+
+        <div className="bg-[#0E1424] p-5 rounded-xl border border-slate-800">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
+            <span>AI Agent Runs</span>
+            <Cpu className="w-4 h-4 text-purple-400" />
+          </div>
+          <div className="mt-2 text-2xl font-bold text-white">{ai_telemetry?.total_runs ?? 0}</div>
+          <div className="mt-1 text-xs text-slate-400">
+            {tasks_and_calendar?.open_tasks ?? 0} open tasks • {tasks_and_calendar?.upcoming_meetings ?? 0} meetings
           </div>
         </div>
       </div>
 
-      {/* Middle Grid: Operational Workflows */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Reachability & Contact Endpoints */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Contact Reachability Availability</h3>
-          <div className="space-y-3 text-xs">
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Verified Email Mailboxes</span>
-              <span className="font-bold text-slate-900">{leads.total_emails}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Normalized Phone Numbers</span>
-              <span className="font-bold text-slate-900">{leads.total_phones}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Discovered Social Profiles</span>
-              <span className="font-bold text-slate-900">{leads.total_social_profiles}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5">
-              <span className="text-slate-600">Outreach Reply Rate</span>
-              <span className="font-bold text-emerald-600">{outreach.reply_rate}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Tasks & Scheduled Engagements */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Sales Operations</h3>
-          <div className="space-y-3 text-xs">
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Human Approvals Pending</span>
-              <span className="font-bold text-amber-600">{tasks_and_calendar.pending_approvals}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Pending Action Tasks</span>
-              <span className="font-bold text-slate-900">{tasks_and_calendar.pending_tasks}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5 border-b">
-              <span className="text-slate-600">Scheduled Calendar Calls</span>
-              <span className="font-bold text-blue-600">{tasks_and_calendar.scheduled_meetings}</span>
-            </div>
-            <div className="flex justify-between items-center py-1.5">
-              <span className="text-slate-600">Approved Messages Sent</span>
-              <span className="font-bold text-emerald-600">{outreach.approved_sent_count}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Top Discovery Categories */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-            <Building2 className="w-4 h-4 text-slate-500" /> Leads by Category
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-400" /> Lead Funnel Breakdown
           </h3>
-          <div className="space-y-2 text-xs">
-            {leads.by_category?.map((c: any, i: number) => (
-              <div key={i} className="flex justify-between items-center">
-                <span className="text-slate-600 truncate max-w-[180px]">{c.category}</span>
-                <span className="font-semibold text-slate-900 bg-slate-100 px-2 py-0.5 rounded text-[11px]">{c.count}</span>
+          <div className="space-y-2.5 text-xs">
+            {[
+              { label: 'Total Leads', value: leads?.total ?? 0, color: 'bg-indigo-500' },
+              { label: 'Qualified Leads', value: leads?.qualified ?? 0, color: 'bg-emerald-500' },
+              { label: 'CRM Converted', value: pipeline?.total_deals ?? 0, color: 'bg-blue-500' },
+              { label: 'Won Deals', value: pipeline?.won_deals ?? 0, color: 'bg-amber-500' },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+                <span className="text-slate-300 font-medium">{row.label}</span>
+                <span className="text-white font-bold">{row.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-white">Outreach &amp; Engagement Summary</h3>
+          <div className="space-y-2.5 text-xs">
+            {[
+              { label: 'Outbound Emails Sent', value: outreach?.emails_sent ?? 0 },
+              { label: 'Pending Approvals', value: outreach?.pending_approvals ?? 0 },
+              { label: 'Prospect Replies', value: outreach?.replied_count ?? 0 },
+              { label: 'Open CRM Tasks', value: tasks_and_calendar?.open_tasks ?? 0 },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+                <span className="text-slate-300 font-medium">{row.label}</span>
+                <span className="text-indigo-300 font-bold">{row.value}</span>
               </div>
             ))}
           </div>

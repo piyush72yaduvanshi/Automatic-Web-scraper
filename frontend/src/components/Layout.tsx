@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../services/api';
 import {
   LayoutDashboard,
   Search,
@@ -33,10 +35,13 @@ import {
   Cpu,
   Layers,
   Activity,
-  MapPin,
   Sparkles,
   Command,
   ArrowRight,
+  Webhook,
+  Inbox,
+  MailOpen,
+  ChevronDown,
 } from 'lucide-react';
 
 const Layout = () => {
@@ -46,59 +51,91 @@ const Layout = () => {
   const [navSearch, setNavSearch] = useState('');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  // Live system health & queue status (replaces static hardcoded badges)
+  const { data: healthData } = useQuery({
+    queryKey: ['shell-health'],
+    queryFn: async () => (await api.get('/health')).data,
+    refetchInterval: 30000,
+    retry: 1,
+  });
+
+  const { data: queueData } = useQuery({
+    queryKey: ['shell-email-queue'],
+    queryFn: async () => (await api.get('/email-queue/status')).data,
+    refetchInterval: 30000,
+    retry: 1,
+  });
+
+  const { data: lifecycleSummary } = useQuery({
+    queryKey: ['shell-lifecycle-summary'],
+    queryFn: async () => (await api.get('/outreach-lifecycle/summary')).data,
+    refetchInterval: 30000,
+    retry: 1,
+  });
 
   const navGroups = [
     {
-      label: 'Core Discovery',
+      label: 'Prospecting',
       items: [
-        { path: '/', label: 'Overview', icon: LayoutDashboard },
-        { path: '/discovery', label: 'Lead Discovery', icon: Search, badge: 'Maps API' },
+        { path: '/', label: 'Command Center', icon: LayoutDashboard },
+        { path: '/discovery', label: 'Lead Discovery', icon: Search },
         { path: '/leads', label: 'Leads Directory', icon: Users },
         { path: '/jobs', label: 'Batch Jobs', icon: Briefcase },
+        { path: '/discovery-scheduler', label: 'Discovery Schedules', icon: Target },
+      ],
+    },
+    {
+      label: 'Outreach & Replies',
+      items: [
+        {
+          path: '/email-tracker',
+          label: 'Email Tracker & Manual',
+          icon: MailOpen,
+          badge: lifecycleSummary?.human_manual > 0 ? `${lifecycleSummary.human_manual} Reply` : undefined,
+        },
+        { path: '/outreach', label: 'Approval Queue', icon: Send },
+        { path: '/conversations', label: 'Unified Inbox', icon: MessageSquare },
+        { path: '/campaigns', label: 'Campaigns', icon: Target },
+        { path: '/sequences', label: 'Follow-up Sequences', icon: ListOrdered },
       ],
     },
     {
       label: 'CRM & Pipeline',
       items: [
+        { path: '/pipeline', label: 'Deals Pipeline', icon: Kanban },
         { path: '/companies', label: 'Companies', icon: Building2 },
         { path: '/contacts', label: 'Contacts', icon: Contact2 },
-        { path: '/pipeline', label: 'Deals & Pipeline', icon: Kanban, badge: 'Kanban' },
-        { path: '/meetings', label: 'Meetings & Calls', icon: Calendar },
         { path: '/tasks', label: 'Tasks & Follow-ups', icon: CheckSquare },
+        { path: '/meetings', label: 'Meetings & Calls', icon: Calendar },
       ],
     },
     {
-      label: 'Automation & Outreach',
+      label: 'Content & Growth',
       items: [
-        { path: '/workflows', label: 'Native Workflows', icon: Workflow, badge: 'Zero n8n' },
-        { path: '/discovery-scheduler', label: 'Discovery Automation', icon: Target },
-        { path: '/workflow-monitor', label: 'Workflow Monitor', icon: Activity },
-        { path: '/campaigns', label: 'Campaign Engine', icon: Target },
-        { path: '/sequences', label: 'Follow-up Sequences', icon: ListOrdered },
-        { path: '/outreach', label: 'Approval Queue', icon: Send },
-        { path: '/email-tracker', label: 'Email Tracker & Manual', icon: Mail, badge: '3-Wk + Reply' },
-        { path: '/conversations', label: 'Unified Inbox', icon: MessageSquare },
-      ],
-    },
-    {
-      label: 'Marketing & SEO',
-      items: [
-        { path: '/content', label: 'Content & Social', icon: Share2, badge: 'MinIO' },
+        { path: '/content', label: 'Content & Social', icon: Share2 },
+        { path: '/social-leads', label: 'Social Inbound Leads', icon: Inbox },
         { path: '/seo', label: 'SEO & Inbound', icon: Globe },
         { path: '/research', label: 'Research & Intel', icon: BrainCircuit },
+        { path: '/storage', label: 'Media & Storage', icon: HardDrive },
       ],
     },
     {
-      label: 'Governance & Intelligence',
+      label: 'System & Ops',
       items: [
+        { path: '/workflows', label: 'Native Workflows', icon: Workflow },
+        { path: '/workflow-monitor', label: 'Workflow Monitor', icon: Activity },
+        { path: '/agents', label: 'AI Agents', icon: Bot },
+        { path: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
         { path: '/deliverability', label: 'Deliverability & DNS', icon: Mail },
         { path: '/compliance', label: 'Consent & GDPR', icon: Shield },
+        { path: '/webhooks', label: 'Webhooks & Events', icon: Webhook },
         { path: '/exceptions', label: 'Exception Queue', icon: AlertOctagon },
-        { path: '/reports', label: 'Scheduled Reports', icon: FileBarChart },
-        { path: '/agents', label: 'AI Agents', icon: Bot, badge: '15 Active' },
-        { path: '/knowledge', label: 'Knowledge Base', icon: BookOpen, badge: 'pgvector' },
         { path: '/analytics', label: 'Analytics KPIs', icon: BarChart3 },
-        { path: '/integrations', label: 'Integrations & Health', icon: Sliders },
+        { path: '/reports', label: 'Reports', icon: FileBarChart },
+        { path: '/monitoring', label: 'System Monitor', icon: Cpu },
+        { path: '/integrations', label: 'Integrations', icon: Sliders },
         { path: '/settings', label: 'Settings', icon: Settings },
       ],
     },
@@ -229,84 +266,99 @@ const Layout = () => {
         </div>
 
         {/* Scrollable Navigation Groups */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-2 space-y-5 scrollbar-thin scrollbar-thumb-slate-800">
-          {filteredNavGroups.map((group) => (
-            <div key={group.label} className="space-y-1">
-              <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                <span>{group.label}</span>
-                <span className="text-[9px] text-slate-600 font-normal">{group.items.length}</span>
-              </div>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive =
-                    item.path === '/'
-                      ? location.pathname === '/'
-                      : location.pathname.startsWith(item.path);
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
+          {filteredNavGroups.map((group) => {
+            const isCollapsed = !navSearch.trim() && Boolean(collapsedGroups[group.label]);
+            return (
+              <div key={group.label} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({ ...prev, [group.label]: !prev[group.label] }))
+                  }
+                  className="w-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-300 flex items-center justify-between cursor-pointer"
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                  />
+                </button>
+                {!isCollapsed && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive =
+                        item.path === '/'
+                          ? location.pathname === '/'
+                          : location.pathname.startsWith(item.path);
 
-                  return (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setSidebarOpen(false)}
-                      className={`group flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                        isActive
-                          ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/20 font-semibold'
-                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 transition-colors ${
-                            isActive ? 'text-white' : 'text-slate-400 group-hover:text-indigo-400'
-                          }`}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </div>
-                      {item.badge && (
-                        <span
-                          className={`ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase rounded tracking-wider ${
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          onClick={() => setSidebarOpen(false)}
+                          className={`group flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                             isActive
-                              ? 'bg-white/20 text-white'
-                              : 'bg-slate-800/80 text-slate-400 group-hover:text-indigo-300 border border-slate-700/60'
+                              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 font-semibold'
+                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
                           }`}
                         >
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                          <div className="flex items-center space-x-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 transition-colors ${
+                                isActive ? 'text-white' : 'text-slate-400 group-hover:text-indigo-400'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          {item.badge && (
+                            <span
+                              className={`ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase rounded tracking-wider ${
+                                isActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        {/* Live Infrastructure System Footer */}
-        <div className="p-3 border-t border-slate-800/80 bg-[#0B0F19]/90 space-y-2">
+        {/* Live System Status Footer (Wired to /health & /email-queue/status) */}
+        <div className="p-3 border-t border-slate-800/80 bg-[#0B0F19]/90">
           <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <HardDrive className="w-3.5 h-3.5 text-cyan-400" /> MinIO Storage
-              </span>
-              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                ACTIVE
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-indigo-400" /> pgvector RAG
-              </span>
-              <span className="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
-                READY
+              <span className="text-slate-400">API &amp; PostgreSQL</span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                  healthData?.status === 'healthy'
+                    ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+                    : 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+                }`}
+              >
+                {healthData?.status === 'healthy' ? 'ONLINE' : 'CHECKING'}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-amber-400" /> Local Maps Engine
-              </span>
-              <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                100% FREE
+              <span className="text-slate-400">Celery Email Queue</span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                  queueData?.status === 'healthy'
+                    ? 'text-indigo-300 bg-indigo-500/10 border-indigo-500/20'
+                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                }`}
+              >
+                {queueData?.status === 'healthy'
+                  ? `${queueData?.total_in_flight ?? 0} IN FLIGHT`
+                  : 'OFFLINE'}
               </span>
             </div>
           </div>
@@ -335,46 +387,33 @@ const Layout = () => {
           </div>
 
           {/* Quick Header Actions */}
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2.5">
             <button
               onClick={() => setCommandPaletteOpen(true)}
-              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 transition shadow-inner"
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 transition"
               title="Open Global Command Palette (Ctrl + K)"
             >
               <Search className="w-3.5 h-3.5 text-slate-500" />
-              <span>Command Palette</span>
-              <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-800 rounded text-slate-400 border border-slate-700 font-mono font-medium">
+              <span>Quick Jump...</span>
+              <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-800 rounded text-slate-400 border border-slate-700 font-mono">
                 Ctrl K
               </kbd>
             </button>
             <Link
-              to="/integrations"
+              to="/monitoring"
               className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-full border border-emerald-500/20 transition-all"
-              title="PostgreSQL, Redis, MinIO & Maps Engine Operational"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="hidden sm:inline font-semibold">Systems Live</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${healthData?.status === 'healthy' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <span className="hidden sm:inline font-semibold">
+                {healthData?.status === 'healthy' ? 'Systems Live' : 'Connecting...'}
+              </span>
             </Link>
             <Link
               to="/discovery"
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 rounded-lg shadow-sm shadow-indigo-500/25 transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm shadow-indigo-500/25 transition-all"
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Launch Discovery</span>
-            </Link>
-            <Link
-              to="/outreach"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 rounded-lg border border-indigo-500/30 transition-colors"
-            >
-              <Send className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Approval Queue</span>
-            </Link>
-            <Link
-              to="/exceptions"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 rounded-lg border border-amber-500/30 transition-colors"
-            >
-              <AlertOctagon className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Exceptions</span>
+              <span>New Scan</span>
             </Link>
           </div>
         </header>

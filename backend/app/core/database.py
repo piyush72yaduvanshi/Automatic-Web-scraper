@@ -97,6 +97,12 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
     _ensure_outreach_tracking_columns()
+    try:
+        from app.services.automation_settings_service import AutomationSettingsService
+        with SessionLocal() as _db:
+            AutomationSettingsService.load_api_keys_into_runtime(_db)
+    except Exception as e:
+        logger.debug(f"Runtime API key preload notice: {e}")
 
 
 def _ensure_outreach_tracking_columns() -> None:

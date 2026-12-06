@@ -77,6 +77,37 @@ body {
   box-shadow: 0 0 25px -5px rgba(99, 102, 241, 0.25);
 }
 
+/* Unified Dark-First SaaS Design System Utilities (Attio / Clay / Linear style) */
+.crm-surface {
+  background-color: #0e1424;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 0.75rem;
+}
+
+.crm-surface-elevated {
+  background-color: #131b2e;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 0.75rem;
+}
+
+.crm-input {
+  background-color: #131b2e;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #f1f5f9;
+  border-radius: 0.5rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.crm-input:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.crm-input::placeholder {
+  color: #64748b;
+}
+
 .glow-emerald {
   box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.25);
 }

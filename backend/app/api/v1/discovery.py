@@ -21,11 +21,11 @@ from app.services import DiscoveryService
 router = APIRouter(prefix="/discovery", tags=["discovery"])
 
 
-async def _execute_job_in_background(job_id: UUID, custom_ai_key: Optional[str] = None):
+async def _execute_job_in_background(job_id: UUID, custom_ai_key: Optional[str] = None, without_website_only: bool = False):
     from app.core.database import SessionLocal
     db = SessionLocal()
     try:
-        await DiscoveryService.execute_job(db, job_id, custom_ai_key)
+        await DiscoveryService.execute_job(db, job_id, custom_ai_key, without_website_only=without_website_only)
     except Exception as e:
         print(f"[BackgroundTask] Error executing job {job_id}: {e}")
     finally:
@@ -45,7 +45,7 @@ async def create_discovery_job(
     The job will be executed in the background and you can track its progress.
     """
     job = DiscoveryService.create_job(db, job_data)
-    background_tasks.add_task(_execute_job_in_background, job.id)
+    background_tasks.add_task(_execute_job_in_background, job.id, None, job_data.without_website_only)
     return job
 
 
@@ -105,6 +105,7 @@ async def stream_discovery_scan(
     limit: int = Query(10, ge=1, le=500, description="Max businesses to scan"),
     provider: str = Query("serpapi", description="Discovery provider: serpapi, apify, or multi"),
     ai_key: Optional[str] = Query(None, description="Optional Gemini or OpenRouter key"),
+    without_website_only: bool = Query(False, description="Only scrape businesses without a real website"),
     db: Session = Depends(get_db),
 ):
     """
@@ -119,6 +120,7 @@ async def stream_discovery_scan(
             limit=limit,
             preferred_provider=provider,
             custom_ai_key=ai_key,
+            without_website_only=without_website_only,
         ),
         media_type="text/event-stream",
         headers={

@@ -60,6 +60,9 @@ const MonitoringDashboard = lazy(() => import('./pages/MonitoringDashboard'));
 // Phase 6 Automation UI
 const DiscoveryScheduler = lazy(() => import('./pages/DiscoveryScheduler'));
 const WorkflowMonitor = lazy(() => import('./pages/WorkflowMonitor'));
+const WebhooksView = lazy(() => import('./pages/WebhooksView'));
+const StorageMediaView = lazy(() => import('./pages/StorageMediaView'));
+const SocialLeadsView = lazy(() => import('./pages/SocialLeadsView'));
 
 const PageLoader: React.FC = () => (
   <div className="flex items-center justify-center min-h-[400px]">
@@ -102,12 +105,15 @@ function App() {
             {/* Marketing & SEO */}
             <Route path="content" element={<ContentSocialView />} />
             <Route path="social" element={<ContentSocialView />} />
+            <Route path="social-leads" element={<SocialLeadsView />} />
             <Route path="seo" element={<SEOView />} />
             <Route path="research" element={<ResearchIntel />} />
+            <Route path="storage" element={<StorageMediaView />} />
 
             {/* Governance & Health */}
             <Route path="deliverability" element={<DeliverabilityView />} />
             <Route path="compliance" element={<ComplianceView />} />
+            <Route path="webhooks" element={<WebhooksView />} />
             <Route path="exceptions" element={<ExceptionQueueView />} />
             <Route path="monitoring" element={<MonitoringDashboard />} />
             <Route path="reports" element={<ReportsView />} />

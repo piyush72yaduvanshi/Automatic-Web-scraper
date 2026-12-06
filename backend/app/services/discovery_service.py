@@ -183,6 +183,7 @@ class DiscoveryService:
         b_data: Dict[str, Any],
         enricher: MultiSourceEnricher,
         custom_ai_key: Optional[str] = None,
+        without_website_only: bool = False,
     ) -> Dict[str, Any]:
         """
         Enrich a scraped business candidate, evaluate qualification BEFORE saving,
@@ -210,11 +211,27 @@ class DiscoveryService:
 
         SOCIAL_OR_DIR = (
             "instagram.com", "facebook.com", "linkedin.com", "twitter.com", "x.com",
-            "youtube.com", "justdial.com", "practo.com", "wa.me", "whatsapp.com", "google.com"
+            "youtube.com", "justdial.com", "practo.com", "wa.me", "whatsapp.com",
+            "t.me", "telegram.me", "google.com"
         )
         has_real_website = bool(
             website and not any(sd in website.lower() for sd in SOCIAL_OR_DIR)
         )
+
+        # 0b. In Without-Website mode, skip businesses that already have a real website
+        if without_website_only and has_real_website:
+            return {
+                "qualified": False,
+                "has_website_skipped": True,
+                "business_name": business_name,
+                "score": 0,
+                "reason": f"Already has website ({website}) — skipped in Without-Website mode",
+            }
+
+        # Clean social-only URL from `website` in without_website_only mode so it stays blank
+        if without_website_only and website and not has_real_website:
+            b_data = dict(b_data)
+            b_data["website"] = None
 
         # 1. Run multi-source enrichment BEFORE persisting to DB
         enriched: Dict[str, Any] = {}
@@ -267,27 +284,48 @@ class DiscoveryService:
         socials = list(b_data.get("social_profiles", [])) + list(enriched.get("social_profiles", []))
 
         # 4. Score candidate against qualification gate
-        score = 0
-        if valid_emails:
-            score += 45
-        if has_real_website:
-            score += 25
-        if phones or phone:
-            score += 15
-        if socials:
-            score += 10
-        if b_data.get("category") or b_data.get("city"):
-            score += 5
-
         min_score = AutomationSettingsService.get_min_score_for_crm(db)
-        if not valid_emails or score < min_score:
-            reason = "No reachable email found" if not valid_emails else f"Score {score} < {min_score}"
-            return {
-                "qualified": False,
-                "business_name": business_name,
-                "score": score,
-                "reason": reason,
-            }
+        if without_website_only:
+            score = 0
+            if phones or phone:
+                score += 70
+            if valid_emails:
+                score += 25
+            if socials:
+                score += 15
+            if b_data.get("category") or b_data.get("city"):
+                score += 10
+            score = min(100, score)
+            has_any_contact = bool(phones or phone or valid_emails or socials)
+            if not has_any_contact or (score < min_score and not (phones or phone or valid_emails)):
+                reason = "No reachable phone/WhatsApp/email found" if not has_any_contact else f"Score {score} < {min_score}"
+                return {
+                    "qualified": False,
+                    "business_name": business_name,
+                    "score": score,
+                    "reason": reason,
+                }
+        else:
+            score = 0
+            if valid_emails:
+                score += 45
+            if has_real_website:
+                score += 25
+            if phones or phone:
+                score += 15
+            if socials:
+                score += 10
+            if b_data.get("category") or b_data.get("city"):
+                score += 5
+
+            if not valid_emails or score < min_score:
+                reason = "No reachable email found" if not valid_emails else f"Score {score} < {min_score}"
+                return {
+                    "qualified": False,
+                    "business_name": business_name,
+                    "score": score,
+                    "reason": reason,
+                }
 
         # 4b. Post-enrichment email duplicate check (prevents same company under diff name getting emailed twice)
         for em_item in valid_emails:
@@ -355,7 +393,12 @@ class DiscoveryService:
         }
 
     @staticmethod
-    async def execute_job(db: Session, job_id: UUID, custom_ai_key: Optional[str] = None) -> DiscoveryJob:
+    async def execute_job(
+        db: Session,
+        job_id: UUID,
+        custom_ai_key: Optional[str] = None,
+        without_website_only: bool = False,
+    ) -> DiscoveryJob:
         """
         Execute a discovery job using multi-source discovery & multi-source enrichment.
         """
@@ -401,6 +444,7 @@ class DiscoveryService:
                     b_data=b_data,
                     enricher=enricher,
                     custom_ai_key=custom_ai_key,
+                    without_website_only=without_website_only,
                 )
                 if res.get("qualified"):
                     total_enriched += 1
@@ -428,6 +472,7 @@ class DiscoveryService:
         limit: int = 15,
         preferred_provider: str = "serpapi",
         custom_ai_key: Optional[str] = None,
+        without_website_only: bool = False,
     ) -> AsyncGenerator[str, None]:
         """
         Stream discovery and multi-source enrichment events via Server-Sent Events (SSE).
@@ -436,9 +481,10 @@ class DiscoveryService:
         def sse(event_type: str, data: Dict[str, Any]) -> str:
             return f"event: {event_type}\ndata: {json.dumps(data)}\n\n"
 
+        mode_label = "Without Website Only (No-Website Leads)" if without_website_only else "General Scan (All Businesses)"
         yield sse("status", {
             "step": "init",
-            "message": f"🚀 Initializing multi-source scan for '{query}' in '{location}'..."
+            "message": f"🚀 Initializing multi-source scan for '{query}' in '{location}' [{mode_label}]..."
         })
         await asyncio.sleep(0.1)
 
@@ -509,10 +555,16 @@ class DiscoveryService:
                         b_data=b_data,
                         enricher=enricher,
                         custom_ai_key=custom_ai_key,
+                        without_website_only=without_website_only,
                     )
 
                     if not res.get("qualified"):
-                        if res.get("duplicate"):
+                        if res.get("has_website_skipped"):
+                            yield sse("status", {
+                                "step": "skipped",
+                                "message": f"🌐 Skipped {business_name} — {res.get('reason')}"
+                            })
+                        elif res.get("duplicate"):
                             yield sse("status", {
                                 "step": "skipped",
                                 "message": f"⏭️ Skipped duplicate {business_name} — {res.get('reason')}"

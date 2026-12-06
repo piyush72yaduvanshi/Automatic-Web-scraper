@@ -40,6 +40,7 @@ const Discovery = () => {
     enrich_phones: true,
     enrich_socials: true,
     preferred_provider: 'local_maps',
+    without_website_only: false,
   });
 
   const [aiEnabled, setAiEnabled] = useState(true);
@@ -144,12 +145,13 @@ const Discovery = () => {
       eventSourceRef.current.close();
     }
 
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+    const apiUrl = api.defaults.baseURL || import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
     const params = new URLSearchParams({
       query: formData.query,
       location: formData.location,
       limit: String(formData.limit || 10),
       provider: formData.preferred_provider || 'multi',
+      without_website_only: String(Boolean(formData.without_website_only)),
     });
 
     if (customAiKey.trim()) {
@@ -336,6 +338,58 @@ const Discovery = () => {
                 onChange={(e) => setFormData({ ...formData, limit: Number(e.target.value) })}
                 className="w-full px-3.5 py-2.5 bg-[#131B2E] border border-slate-700 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-white shadow-sm"
               />
+            </div>
+          </div>
+
+          {/* Scan Mode Selector: General vs Without Website Only */}
+          <div className="pt-2">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              Discovery Scan Mode
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, without_website_only: false })}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  !formData.without_website_only
+                    ? 'bg-indigo-500/15 border-indigo-500 ring-1 ring-indigo-500/60'
+                    : 'bg-[#131B2E] border-slate-700 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white">1. General Scan (Default)</span>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    !formData.without_website_only ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    All Businesses
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Scrapes all businesses from Maps &amp; crawls websites for emails, phones, WhatsApp &amp; socials.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, without_website_only: true })}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  formData.without_website_only
+                    ? 'bg-emerald-500/15 border-emerald-500 ring-1 ring-emerald-500/60'
+                    : 'bg-[#131B2E] border-slate-700 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white">2. Without Website Only</span>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    formData.without_website_only ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    No Website Filter
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Only extracts businesses listed on Maps that have NO website (skipping duplicates &amp; website owners).
+                </p>
+              </button>
             </div>
           </div>
 

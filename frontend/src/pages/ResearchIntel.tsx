@@ -5,38 +5,32 @@ import {
   BrainCircuit,
   Sparkles,
   ShieldCheck,
-  HelpCircle,
   AlertCircle,
-  ArrowRight,
 } from 'lucide-react';
 
 const ResearchIntel: React.FC = () => {
-  const [companyName, setCompanyName] = useState('Apex Dental Hospital');
-  const [website, setWebsite] = useState('https://apexdental.com');
-  const [category, setCategory] = useState('Dentistry & Oral Surgery');
-  const [location, setLocation] = useState('Lucknow, Uttar Pradesh');
-  const [rawText, setRawText] = useState('Apex Dental was founded by Dr. Rajesh Sharma. We offer dental implants, smile design, and Invisalign.');
+  const [companyName, setCompanyName] = useState('');
+  const [website, setWebsite] = useState('');
+  const [category, setCategory] = useState('');
+  const [location, setLocation] = useState('');
+  const [rawText, setRawText] = useState('');
   const [report, setReport] = useState<any>(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Fetch recent leads for quick load
   const { data: leads } = useQuery<any>({
     queryKey: ['quick_leads_select'],
-    queryFn: async () => {
-      const res = await api.get('/leads?page=1&page_size=10');
-      return res.data;
-    },
+    queryFn: async () => (await api.get('/leads?page=1&page_size=12')).data,
   });
 
   const researchMutation = useMutation({
-    mutationFn: async (payload: any) => {
-      const res = await api.post('/agents/company_research_agent/execute', payload);
-      return res.data;
-    },
+    mutationFn: async (payload: any) =>
+      (await api.post('/agents/company_research_agent/execute', payload)).data,
     onSuccess: (data) => {
+      setErrorMsg('');
       setReport(data.result);
     },
     onError: (err: any) => {
-      alert(`Research failed: ${err.response?.data?.detail || err.message}`);
+      setErrorMsg(err.response?.data?.detail || err.message || 'Research failed');
     },
   });
 
@@ -48,194 +42,113 @@ const ResearchIntel: React.FC = () => {
     setRawText(lead.description || '');
   };
 
-  const handleRunResearch = () => {
-    researchMutation.mutate({
-      company_name: companyName,
-      website,
-      category,
-      location,
-      raw_text: rawText,
-    });
-  };
-
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <BrainCircuit className="w-6 h-6 text-blue-600" />
-          Company Research & Intelligence Engine
+      <div className="border-b border-slate-800 pb-5">
+        <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
+          <BrainCircuit className="w-6 h-6 text-indigo-400" />
+          Company Intelligence &amp; Deep Research
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Deep B2B dossier generator strictly distinguishing verified evidence from AI inferences and unknowns.
+        <p className="text-sm text-slate-400 mt-1">
+          Select any discovered lead or enter a company to synthesize verified insights, pain points, and sales hooks.
         </p>
       </div>
 
-      {/* Input Form and Presets */}
-      <div className="bg-white border rounded-lg p-5 shadow-sm space-y-4">
-        {leads?.items?.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-500 font-medium">Quick load from discovered leads:</span>
-            {leads.items.slice(0, 4).map((l: any) => (
+      {errorMsg && (
+        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 px-4 py-2.5 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-5 space-y-4">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Select Recent Lead</h2>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {(leads?.items || []).map((l: any) => (
               <button
                 key={l.id}
                 onClick={() => handleSelectExistingLead(l)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md transition-colors"
+                className="w-full text-left px-3 py-2 rounded-lg bg-[#131B2E] hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 flex justify-between items-center cursor-pointer"
               >
-                {l.business_name}
+                <span className="truncate font-semibold">{l.business_name}</span>
+                <span className="text-[10px] text-slate-500 shrink-0 ml-2">{l.city || ''}</span>
               </button>
             ))}
           </div>
-        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">Company Name</label>
+          <div className="space-y-3 pt-2 border-t border-slate-800">
             <input
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              className="w-full px-3 py-2 border rounded text-xs"
+              placeholder="Company Name"
+              className="w-full crm-input px-3 py-2 text-xs"
             />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">Website URL</label>
             <input
               type="text"
               value={website}
               onChange={(e) => setWebsite(e.target.value)}
-              className="w-full px-3 py-2 border rounded text-xs"
+              placeholder="Website (optional)"
+              className="w-full crm-input px-3 py-2 text-xs"
             />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">Industry / Category</label>
             <input
               type="text"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 border rounded text-xs"
+              placeholder="Category"
+              className="w-full crm-input px-3 py-2 text-xs"
             />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">Location</label>
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full px-3 py-2 border rounded text-xs"
+              placeholder="Location"
+              className="w-full crm-input px-3 py-2 text-xs"
             />
+            <textarea
+              rows={3}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="Additional notes or scraped text..."
+              className="w-full crm-input px-3 py-2 text-xs"
+            />
+            <button
+              onClick={() =>
+                researchMutation.mutate({
+                  company_name: companyName,
+                  website,
+                  category,
+                  location,
+                  raw_text: rawText,
+                })
+              }
+              disabled={!companyName.trim() || researchMutation.isPending}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              {researchMutation.isPending ? 'Researching...' : 'Run AI Company Research'}
+            </button>
           </div>
         </div>
 
-        <div>
-          <label className="text-xs font-semibold text-slate-700 block mb-1">Context / Scraped Content Snippets</label>
-          <textarea
-            rows={2}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            className="w-full px-3 py-2 border rounded text-xs font-mono"
-            placeholder="Paste raw website text or snippet context..."
-          />
+        <div className="lg:col-span-2 bg-[#0E1424] border border-slate-800 rounded-xl p-6">
+          {report ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-emerald-400 text-sm font-bold">
+                <ShieldCheck className="w-5 h-5" /> Intelligence Synthesis Complete
+              </div>
+              <pre className="bg-[#090D16] border border-slate-800 rounded-xl p-4 text-xs text-slate-200 whitespace-pre-wrap overflow-x-auto">
+                {typeof report === 'string' ? report : JSON.stringify(report, null, 2)}
+              </pre>
+            </div>
+          ) : (
+            <div className="h-full min-h-[320px] flex flex-col items-center justify-center text-slate-500 text-center">
+              <BrainCircuit className="w-10 h-10 mb-2 text-slate-700" />
+              <p className="text-sm font-medium text-slate-400">Select a lead or enter company details to run deep AI research</p>
+            </div>
+          )}
         </div>
-
-        <button
-          onClick={handleRunResearch}
-          disabled={researchMutation.isPending || !companyName}
-          className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          {researchMutation.isPending ? 'Synthesizing Dossier...' : 'Generate Intelligence Report'}
-          <ArrowRight className="w-4 h-4" />
-        </button>
       </div>
-
-      {/* Structured Intelligence Dossier */}
-      {report && (
-        <div className="space-y-4">
-          <div className="bg-white border rounded-lg p-6 shadow-sm space-y-6">
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-lg font-bold text-slate-900">{companyName} — Sales Dossier</h2>
-                <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                  Confidence Score: {report.confidence_score || 80}/100
-                </span>
-              </div>
-              <p className="text-xs text-slate-700 bg-slate-50 p-3.5 rounded border border-slate-100 leading-relaxed">
-                {report.company_overview || report.summary}
-              </p>
-            </div>
-
-            {/* Pain Points & Suggested Offering */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-lg bg-amber-50/70 border border-amber-200/80 space-y-2">
-                <h3 className="text-xs font-bold text-amber-900 flex items-center gap-1.5 uppercase tracking-wider">
-                  <AlertCircle className="w-4 h-4 text-amber-600" /> Identified Pain Points
-                </h3>
-                <ul className="list-disc list-inside text-xs text-amber-900 space-y-1">
-                  {report.pain_points?.map((p: string, i: number) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="p-4 rounded-lg bg-blue-50/70 border border-blue-200/80 space-y-2">
-                <h3 className="text-xs font-bold text-blue-900 flex items-center gap-1.5 uppercase tracking-wider">
-                  <Sparkles className="w-4 h-4 text-blue-600" /> Suggested Service & Angle
-                </h3>
-                <p className="text-xs text-blue-950 font-semibold">{report.suggested_offering}</p>
-                <p className="text-xs text-blue-800 leading-relaxed">{report.recommended_approach}</p>
-              </div>
-            </div>
-
-            {/* Strict Truth Separation Columns */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-5">
-              {/* Column 1: Verified Facts */}
-              <div className="p-4 rounded-lg bg-emerald-50/70 border border-emerald-200/80 space-y-2">
-                <h4 className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" /> Verified Facts (Evidence)
-                </h4>
-                <ul className="space-y-1 text-xs text-emerald-950">
-                  {report.verified_facts?.map((f: string, i: number) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-emerald-500 font-bold">•</span>
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Column 2: Inferred Insights */}
-              <div className="p-4 rounded-lg bg-indigo-50/70 border border-indigo-200/80 space-y-2">
-                <h4 className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-indigo-600" /> Inferred Insights (Unverified)
-                </h4>
-                <ul className="space-y-1 text-xs text-indigo-950">
-                  {report.inferred_insights?.map((ins: string, i: number) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-indigo-400 font-bold">•</span>
-                      <span>{ins}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Column 3: Unknowns */}
-              <div className="p-4 rounded-lg bg-slate-100 border border-slate-200 space-y-2">
-                <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <HelpCircle className="w-4 h-4 text-slate-500" /> Unknowns (Needs Discovery)
-                </h4>
-                <ul className="space-y-1 text-xs text-slate-700">
-                  {report.unknowns?.map((u: string, i: number) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-slate-400 font-bold">•</span>
-                      <span>{u}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

@@ -149,3 +149,23 @@ def resolve_exception(
     db.commit()
     
     return {"success": True, "exception_id": exception_id}
+
+
+@router.get("/api-keys")
+def get_api_keys(db: Session = Depends(get_db)):
+    """Get all configurable API keys & credentials (secrets masked) from DB/Env."""
+    return {"items": AutomationSettingsService.get_api_keys_status(db)}
+
+
+@router.put("/api-keys")
+def update_api_keys(payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    """Save API keys from Settings UI and immediately apply to runtime config."""
+    items = AutomationSettingsService.update_api_keys(payload, db)
+    return {"success": True, "items": items}
+
+
+@router.delete("/api-keys/{key}")
+def clear_api_key(key: str, db: Session = Depends(get_db)):
+    """Clear a DB-stored API key override."""
+    items = AutomationSettingsService.clear_api_key(key, db)
+    return {"success": True, "items": items}

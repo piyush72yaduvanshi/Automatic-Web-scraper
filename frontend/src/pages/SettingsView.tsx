@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Settings as SettingsIcon,
   Shield,
@@ -7,17 +7,36 @@ import {
   Save,
   Zap,
   AlertCircle,
-  Mail,
-  Phone,
-  MessageCircle,
   User,
+  Key,
+  Eye,
+  EyeOff,
+  Trash2,
 } from 'lucide-react';
 import api from '../services/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-const API_KEY = import.meta.env.VITE_API_KEY || '';
+interface ApiKeyItem {
+  key: string;
+  category: string;
+  label: string;
+  secret: boolean;
+  type: string;
+  placeholder: string;
+  is_configured: boolean;
+  source: string;
+  value: string;
+}
 
 const SettingsView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'api_keys' | 'sender' | 'automation'>('api_keys');
+
+  // API Keys state
+  const [apiKeyItems, setApiKeyItems] = useState<ApiKeyItem[]>([]);
+  const [apiKeyEdits, setApiKeyEdits] = useState<Record<string, string>>({});
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+  const [savingKeys, setSavingKeys] = useState(false);
+
+  // ICP Weights
   const [icpFit, setIcpFit] = useState(25);
   const [businessPain, setBusinessPain] = useState(25);
   const [timingIntent, setTimingIntent] = useState(20);
@@ -32,42 +51,103 @@ const SettingsView: React.FC = () => {
   const [minScoreCRM, setMinScoreCRM] = useState(60);
   const [emailEnrichment, setEmailEnrichment] = useState(true);
 
-  // Sender Contact Profile (used in every outbound email signature)
-  const [senderName, setSenderName] = useState('Piyush Yadav');
-  const [senderRole, setSenderRole] = useState('Business Development Manager');
-  const [senderCompany, setSenderCompany] = useState('MINDMANTHAN SOFTWARE SOLUTIONS');
-  const [senderTagline, setSenderTagline] = useState('Believe Achieve Become');
-  const [senderEmail, setSenderEmail] = useState('outreach@mindmanthan.com');
-  const [senderPhone, setSenderPhone] = useState('+91 98765 43210');
-  const [senderWhatsapp, setSenderWhatsapp] = useState('+91 98765 43210');
-  const [senderWebsite, setSenderWebsite] = useState('https://mindmanthan.com');
+  // Sender Contact Profile
+  const [senderName, setSenderName] = useState('');
+  const [senderRole, setSenderRole] = useState('');
+  const [senderCompany, setSenderCompany] = useState('');
+  const [senderTagline, setSenderTagline] = useState('');
+  const [senderEmail, setSenderEmail] = useState('');
+  const [senderPhone, setSenderPhone] = useState('');
+  const [senderWhatsapp, setSenderWhatsapp] = useState('');
+  const [senderWebsite, setSenderWebsite] = useState('');
   const [emailDeliveryMode, setEmailDeliveryMode] = useState('multipart');
-  const [savingProfile, setSavingProfile] = useState(false);
 
-  const [savedMessage, setSavedMessage] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savedMessage, setSavedMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
   const totalWeight = icpFit + businessPain + timingIntent + reachability + evidenceQuality;
 
-  // Load automation settings & sender profile on mount
   useEffect(() => {
+    loadApiKeys();
     loadAutomationSettings();
     loadSenderProfile();
   }, []);
+
+  const showToast = (msg: string) => {
+    setSavedMessage(msg);
+    setTimeout(() => setSavedMessage(''), 3500);
+  };
+
+  const loadApiKeys = async () => {
+    try {
+      const res = await api.get('/automation/api-keys');
+      const items: ApiKeyItem[] = res.data?.items || [];
+      setApiKeyItems(items);
+      const initialEdits: Record<string, string> = {};
+      items.forEach((it) => {
+        initialEdits[it.key] = it.value || '';
+      });
+      setApiKeyEdits(initialEdits);
+    } catch (err) {
+      console.error('Failed to load API keys:', err);
+    }
+  };
+
+  const saveAllApiKeys = async () => {
+    setSavingKeys(true);
+    setErrorMessage('');
+    try {
+      const res = await api.put('/automation/api-keys', apiKeyEdits);
+      const items: ApiKeyItem[] = res.data?.items || [];
+      setApiKeyItems(items);
+      const updatedEdits: Record<string, string> = {};
+      items.forEach((it) => {
+        updatedEdits[it.key] = it.value || '';
+      });
+      setApiKeyEdits(updatedEdits);
+      showToast('All API keys saved & applied to live backend immediately!');
+    } catch (err: any) {
+      setErrorMessage(err?.response?.data?.detail || 'Failed to save API keys');
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
+  const clearSingleKey = async (key: string) => {
+    try {
+      const res = await api.delete(`/automation/api-keys/${key}`);
+      const items: ApiKeyItem[] = res.data?.items || [];
+      setApiKeyItems(items);
+      setApiKeyEdits((prev) => ({ ...prev, [key]: '' }));
+      showToast(`Cleared ${key}`);
+    } catch (err: any) {
+      setErrorMessage(err?.response?.data?.detail || 'Failed to clear key');
+    }
+  };
+
+  const groupedApiKeys = useMemo(() => {
+    const groups: Record<string, ApiKeyItem[]> = {};
+    apiKeyItems.forEach((it) => {
+      if (!groups[it.category]) groups[it.category] = [];
+      groups[it.category].push(it);
+    });
+    return groups;
+  }, [apiKeyItems]);
 
   const loadSenderProfile = async () => {
     try {
       const res = await api.get('/automation/sender-profile');
       if (res.data) {
-        setSenderName(res.data.sender_name || 'Piyush Yadav');
-        setSenderRole(res.data.sender_role || 'Business Development Manager');
-        setSenderCompany(res.data.sender_company || 'MINDMANTHAN SOFTWARE SOLUTIONS');
-        setSenderTagline(res.data.sender_tagline || 'Believe Achieve Become');
-        setSenderEmail(res.data.sender_email || 'outreach@mindmanthan.com');
-        setSenderPhone(res.data.sender_phone || '+91 98765 43210');
-        setSenderWhatsapp(res.data.sender_whatsapp || '+91 98765 43210');
-        setSenderWebsite(res.data.sender_website || 'https://mindmanthan.com');
+        setSenderName(res.data.sender_name || '');
+        setSenderRole(res.data.sender_role || '');
+        setSenderCompany(res.data.sender_company || '');
+        setSenderTagline(res.data.sender_tagline || '');
+        setSenderEmail(res.data.sender_email || '');
+        setSenderPhone(res.data.sender_phone || '');
+        setSenderWhatsapp(res.data.sender_whatsapp || '');
+        setSenderWebsite(res.data.sender_website || '');
         setEmailDeliveryMode(res.data.email_delivery_mode || 'multipart');
       }
     } catch (error) {
@@ -90,11 +170,9 @@ const SettingsView: React.FC = () => {
         sender_website: senderWebsite,
         email_delivery_mode: emailDeliveryMode,
       });
-      setSavedMessage(true);
-      setTimeout(() => setSavedMessage(false), 3000);
-    } catch (error) {
-      setErrorMessage('Failed to save sender contact profile');
-      console.error('Error saving sender profile:', error);
+      showToast('Sender contact profile saved!');
+    } catch (err: any) {
+      setErrorMessage(err?.response?.data?.detail || 'Failed to save sender profile');
     } finally {
       setSavingProfile(false);
     }
@@ -102,501 +180,388 @@ const SettingsView: React.FC = () => {
 
   const loadAutomationSettings = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/automation/settings`, {
-        headers: {
-          'X-API-Key': API_KEY,
-        },
+      const response = await api.get('/automation/settings');
+      const settings = Array.isArray(response.data)
+        ? response.data
+        : response.data?.settings || [];
+      settings.forEach((s: any) => {
+        switch (s.setting_key) {
+          case 'auto_enroll_outreach':
+            setAutoEnroll(s.parsed_value);
+            break;
+          case 'auto_approve_emails':
+            setAutoApprove(s.parsed_value);
+            break;
+          case 'auto_convert_crm':
+            setAutoCRM(s.parsed_value);
+            break;
+          case 'min_score_for_outreach':
+            setMinScoreOutreach(s.parsed_value);
+            break;
+          case 'min_score_for_crm':
+            setMinScoreCRM(s.parsed_value);
+            break;
+          case 'email_enrichment_enabled':
+            setEmailEnrichment(s.parsed_value);
+            break;
+          case 'icp_weights':
+            if (s.parsed_value && typeof s.parsed_value === 'object') {
+              setIcpFit(s.parsed_value.icpFit ?? 25);
+              setBusinessPain(s.parsed_value.businessPain ?? 25);
+              setTimingIntent(s.parsed_value.timingIntent ?? 20);
+              setReachability(s.parsed_value.reachability ?? 15);
+              setEvidenceQuality(s.parsed_value.evidenceQuality ?? 15);
+            }
+            break;
+        }
       });
-      
-      if (response.ok) {
-        const data = await response.json();
-        const settings = data.settings || [];
-        
-        // Map settings to state
-        settings.forEach((setting: any) => {
-          switch (setting.setting_key) {
-            case 'auto_enroll_to_outreach':
-              setAutoEnroll(setting.setting_value === 'true');
-              break;
-            case 'auto_approve_emails':
-              setAutoApprove(setting.setting_value === 'true');
-              break;
-            case 'auto_convert_to_crm':
-              setAutoCRM(setting.setting_value === 'true');
-              break;
-            case 'min_score_for_outreach':
-              setMinScoreOutreach(parseInt(setting.setting_value));
-              break;
-            case 'min_score_for_crm':
-              setMinScoreCRM(parseInt(setting.setting_value));
-              break;
-            case 'email_enrichment_enabled':
-              setEmailEnrichment(setting.setting_value === 'true');
-              break;
-          }
-        });
-      }
     } catch (error) {
       console.error('Failed to load automation settings:', error);
     }
   };
 
-  const saveAutomationSettings = async () => {
+  const updateAutomationSetting = async (key: string, value: any) => {
     setLoading(true);
     setErrorMessage('');
-    
     try {
-      const settingsToUpdate = [
-        { key: 'auto_enroll_to_outreach', value: autoEnroll.toString() },
-        { key: 'auto_approve_emails', value: autoApprove.toString() },
-        { key: 'auto_convert_to_crm', value: autoCRM.toString() },
-        { key: 'min_score_for_outreach', value: minScoreOutreach.toString() },
-        { key: 'min_score_for_crm', value: minScoreCRM.toString() },
-        { key: 'email_enrichment_enabled', value: emailEnrichment.toString() },
-      ];
-
-      for (const setting of settingsToUpdate) {
-        await fetch(`${API_BASE_URL}/api/v1/automation/settings/${setting.key}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-API-Key': API_KEY,
-          },
-          body: JSON.stringify({ value: setting.value }),
-        });
-      }
-
-      setSavedMessage(true);
-      setTimeout(() => setSavedMessage(false), 3000);
-    } catch (error) {
-      setErrorMessage('Failed to save automation settings');
-      console.error('Error saving settings:', error);
+      await api.put(`/automation/settings/${key}`, { value: String(value) });
+      showToast(`Saved ${key}`);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || 'Failed to save setting');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSave = () => {
-    setSavedMessage(true);
-    setTimeout(() => setSavedMessage(false), 3000);
+  const handleSaveWeights = async () => {
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      await api.put('/automation/settings/icp_weights', {
+        value: JSON.stringify({ icpFit, businessPain, timingIntent, reachability, evidenceQuality }),
+      });
+      showToast('ICP Scoring Weights saved to database!');
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || 'Failed to save ICP weights');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       {/* Header */}
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <SettingsIcon className="w-6 h-6 text-blue-600" />
-          System Settings & ICP Configuration
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Customize qualification scoring weights, security credentials, and platform operating preferences.
-        </p>
+      <div className="border-b border-slate-800 pb-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
+            <SettingsIcon className="w-6 h-6 text-indigo-400" />
+            Platform Settings &amp; API Keys
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Configure all API keys (AI, Maps, SMTP/IMAP, WhatsApp, Social), sender signature, and automation rules directly without editing .env.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { key: 'api_keys', label: 'API Keys & Credentials', icon: Key },
+            { key: 'sender', label: 'Sender Profile', icon: User },
+            { key: 'automation', label: 'Automation & ICP', icon: Sliders },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setActiveTab(t.key as any)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                  activeTab === t.key
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-[#131B2E] text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" /> {t.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {savedMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-md flex items-center gap-2 font-medium">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Settings updated successfully.
+        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" /> {savedMessage}
         </div>
       )}
 
-      {/* Outreach Sender Contact Card (WhatsApp, Phone, Email) */}
-      <div className="bg-white border rounded-lg p-6 shadow-sm space-y-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <User className="w-4 h-4 text-emerald-600" />
-              Outreach Sender Contact Card (Included in Every Email)
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Configure your WhatsApp, Phone, and Email details. Every automated client email will include 1-click contact buttons for these details.
-            </p>
-          </div>
-          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-            Live in Emails
-          </span>
+      {errorMessage && (
+        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" /> {errorMessage}
         </div>
+      )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Your Name</label>
-            <input
-              type="text"
-              value={senderName}
-              onChange={(e) => setSenderName(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. Piyush Yadav"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Your Role / Title</label>
-            <input
-              type="text"
-              value={senderRole}
-              onChange={(e) => setSenderRole(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. Founder & Growth Specialist"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Company / Brand Name</label>
-            <input
-              type="text"
-              value={senderCompany}
-              onChange={(e) => setSenderCompany(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. MINDMANTHAN SOFTWARE SOLUTIONS"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Company Tagline</label>
-            <input
-              type="text"
-              value={senderTagline}
-              onChange={(e) => setSenderTagline(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. Believe Achieve Become"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp Number
-            </label>
-            <input
-              type="text"
-              value={senderWhatsapp}
-              onChange={(e) => setSenderWhatsapp(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-              placeholder="e.g. +91 98765 43210"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
-              <Phone className="w-3.5 h-3.5 text-blue-600" /> Direct Phone Number
-            </label>
-            <input
-              type="text"
-              value={senderPhone}
-              onChange={(e) => setSenderPhone(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="e.g. +91 98765 43210"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
-              <Mail className="w-3.5 h-3.5 text-indigo-600" /> Contact / Reply Email
-            </label>
-            <input
-              type="email"
-              value={senderEmail}
-              onChange={(e) => setSenderEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              placeholder="e.g. hello@yourdomain.com"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Website URL</label>
-            <input
-              type="text"
-              value={senderWebsite}
-              onChange={(e) => setSenderWebsite(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="https://yourdomain.com"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Email Delivery Format</label>
-            <select
-              value={emailDeliveryMode}
-              onChange={(e) => setEmailDeliveryMode(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+      {/* TAB 1: API KEYS & CREDENTIALS */}
+      {activeTab === 'api_keys' && (
+        <div className="space-y-5">
+          <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-300">
+              <strong className="text-white">Database-Backed Configuration:</strong> Keys saved here override <code className="text-indigo-300">.env</code> immediately and persist across restarts.
+            </div>
+            <button
+              onClick={saveAllApiKeys}
+              disabled={savingKeys}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50"
             >
-              <option value="multipart">HTML + Plain Text (Multipart — Recommended)</option>
-              <option value="plain_text">Plain Text Only</option>
-              <option value="html">HTML Only</option>
-            </select>
+              <Save className="w-3.5 h-3.5" />
+              {savingKeys ? 'Saving & Applying...' : 'Save All API Keys'}
+            </button>
+          </div>
+
+          {Object.entries(groupedApiKeys).map(([category, items]) => (
+            <div key={category} className="bg-[#0E1424] border border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Key className="w-4 h-4 text-indigo-400" /> {category}
+                </h2>
+                <span className="text-[11px] text-slate-400">
+                  {items.filter((i) => i.is_configured).length}/{items.length} configured
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {items.map((item) => {
+                  const isRevealed = Boolean(revealedKeys[item.key]);
+                  return (
+                    <div key={item.key} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-semibold text-slate-300">{item.label}</label>
+                        <div className="flex items-center gap-1.5">
+                          {item.is_configured ? (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                              {item.source === 'settings_db' ? 'SAVED IN UI' : 'ENV'}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-500">
+                              NOT SET
+                            </span>
+                          )}
+                          {item.source === 'settings_db' && (
+                            <button
+                              type="button"
+                              onClick={() => clearSingleKey(item.key)}
+                              className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                              title={`Clear ${item.key}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={item.secret && !isRevealed ? 'password' : 'text'}
+                          value={apiKeyEdits[item.key] ?? ''}
+                          onChange={(e) =>
+                            setApiKeyEdits((prev) => ({ ...prev, [item.key]: e.target.value }))
+                          }
+                          placeholder={item.placeholder}
+                          className="w-full crm-input px-3 py-2 pr-9 text-xs"
+                        />
+                        {item.secret && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedKeys((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                            }
+                            className="absolute right-2.5 top-2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                          >
+                            {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* TAB 2: SENDER PROFILE */}
+      {activeTab === 'sender' && (
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <User className="w-5 h-5 text-indigo-400" />
+              <div>
+                <h2 className="text-sm font-bold text-white">Sender Profile &amp; Email Signature</h2>
+                <p className="text-xs text-slate-400">Used on every outreach and weekly reminder email.</p>
+              </div>
+            </div>
+            <button
+              onClick={saveSenderProfile}
+              disabled={savingProfile}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" /> {savingProfile ? 'Saving...' : 'Save Profile'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              { label: 'Sender Name', val: senderName, set: setSenderName },
+              { label: 'Role / Title', val: senderRole, set: setSenderRole },
+              { label: 'Company Brand', val: senderCompany, set: setSenderCompany },
+              { label: 'Tagline', val: senderTagline, set: setSenderTagline },
+              { label: 'Reply-To Email', val: senderEmail, set: setSenderEmail },
+              { label: 'Phone Number', val: senderPhone, set: setSenderPhone },
+              { label: 'WhatsApp Number', val: senderWhatsapp, set: setSenderWhatsapp },
+              { label: 'Website URL', val: senderWebsite, set: setSenderWebsite },
+            ].map((f) => (
+              <div key={f.label}>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">{f.label}</label>
+                <input
+                  type="text"
+                  value={f.val}
+                  onChange={(e) => f.set(e.target.value)}
+                  className="w-full crm-input px-3 py-2 text-xs"
+                />
+              </div>
+            ))}
           </div>
         </div>
+      )}
 
-        <div className="flex justify-end pt-2 border-t border-slate-100">
-          <button
-            onClick={saveSenderProfile}
-            disabled={savingProfile}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-md text-xs font-semibold shadow-sm transition-colors"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {savingProfile ? 'Saving...' : 'Save Sender Contact Card'}
-          </button>
-        </div>
-      </div>
-
-      {/* ICP Scoring Weights Card */}
-      <div className="bg-white border rounded-lg p-6 shadow-sm space-y-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <Sliders className="w-4 h-4 text-blue-600" />
-              Lead Qualification ICP Weights
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Configure how the AI Lead Qualification Engine weighs different factors when scoring prospects (0–100).
-            </p>
-          </div>
-          <span
-            className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-              totalWeight === 100 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-            }`}
-          >
-            Total: {totalWeight}%
-          </span>
-        </div>
-
-        <div className="space-y-4 pt-2">
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>ICP Firmographic Fit (Industry, Size, Category)</span>
-              <span>{icpFit}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="50"
-              value={icpFit}
-              onChange={(e) => setIcpFit(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>Business Pain Points & Requirement Urgency</span>
-              <span>{businessPain}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="50"
-              value={businessPain}
-              onChange={(e) => setBusinessPain(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>Timing & Intent Signals (Hiring, Expansion)</span>
-              <span>{timingIntent}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="50"
-              value={timingIntent}
-              onChange={(e) => setTimingIntent(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>Contact Reachability (Verified Email / Phone)</span>
-              <span>{reachability}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="50"
-              value={reachability}
-              onChange={(e) => setReachability(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>Evidence Quality & Source Depth</span>
-              <span>{evidenceQuality}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="50"
-              value={evidenceQuality}
-              onChange={(e) => setEvidenceQuality(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-        </div>
-
-        <button
-          onClick={handleSave}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-sm flex items-center gap-1.5"
-        >
-          <Save className="w-3.5 h-3.5" /> Save Weights
-        </button>
-      </div>
-
-      {/* Lead Automation Settings Card */}
-      <div className="bg-white border rounded-lg p-6 shadow-sm space-y-5">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <Zap className="w-4 h-4 text-amber-600" />
-            Lead Automation Pipeline
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Configure zero-intervention automation for lead processing, outreach enrollment, and CRM conversion.
-          </p>
-        </div>
-
-        {errorMessage && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-md flex items-center gap-2">
-            <AlertCircle className="w-4 h-4" /> {errorMessage}
-          </div>
-        )}
-
-        <div className="space-y-4 pt-2">
-          {/* Auto-enroll to outreach */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-md border">
-            <div className="flex-1">
-              <p className="text-xs font-semibold text-slate-900">Auto-enroll qualified leads in outreach sequences</p>
-              <p className="text-xs text-slate-500 mt-0.5">Automatically add leads to B2B prospecting cadence when score threshold is met</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer ml-4">
-              <input 
-                type="checkbox" 
-                checked={autoEnroll}
-                onChange={(e) => setAutoEnroll(e.target.checked)}
-                className="sr-only peer" 
-              />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          {/* Auto-approve emails */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-md border">
-            <div className="flex-1">
-              <p className="text-xs font-semibold text-slate-900">Auto-approve AI-generated emails</p>
-              <p className="text-xs text-slate-500 mt-0.5">Skip manual review queue for validated, personalized outreach drafts</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer ml-4">
-              <input 
-                type="checkbox" 
-                checked={autoApprove}
-                onChange={(e) => setAutoApprove(e.target.checked)}
-                className="sr-only peer" 
-              />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          {/* Auto-convert to CRM */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-md border">
-            <div className="flex-1">
-              <p className="text-xs font-semibold text-slate-900">Auto-convert leads to CRM entities</p>
-              <p className="text-xs text-slate-500 mt-0.5">Automatically create Companies, Contacts, and Deals for qualified leads</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer ml-4">
-              <input 
-                type="checkbox" 
-                checked={autoCRM}
-                onChange={(e) => setAutoCRM(e.target.checked)}
-                className="sr-only peer" 
-              />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          {/* Email enrichment */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-md border">
-            <div className="flex-1">
-              <p className="text-xs font-semibold text-slate-900">Email enrichment for leads without contact</p>
-              <p className="text-xs text-slate-500 mt-0.5">Automatically discover and validate email addresses using pattern guessing and scraping</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer ml-4">
-              <input 
-                type="checkbox" 
-                checked={emailEnrichment}
-                onChange={(e) => setEmailEnrichment(e.target.checked)}
-                className="sr-only peer" 
-              />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          {/* Score thresholds */}
-          <div className="grid grid-cols-2 gap-4 mt-4">
-            <div className="p-3 bg-slate-50 rounded-md border">
-              <label className="text-xs font-semibold text-slate-700 block mb-2">
-                Min Score for Outreach Enrollment
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={minScoreOutreach}
-                onChange={(e) => setMinScoreOutreach(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-xs text-slate-500 mt-1">Qualification score required (0-100)</p>
+      {/* TAB 3: AUTOMATION & ICP WEIGHTS */}
+      {activeTab === 'automation' && (
+        <div className="space-y-6">
+          <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+              <Zap className="w-5 h-5 text-amber-400" />
+              <h2 className="text-sm font-bold text-white">Autonomous Pipeline Controls</h2>
             </div>
 
-            <div className="p-3 bg-slate-50 rounded-md border">
-              <label className="text-xs font-semibold text-slate-700 block mb-2">
-                Min Score for CRM Conversion
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={minScoreCRM}
-                onChange={(e) => setMinScoreCRM(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-xs text-slate-500 mt-1">Qualification score required (0-100)</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                {
+                  title: 'Auto-Enroll in Outreach',
+                  desc: 'Automatically queue initial outreach for qualified leads',
+                  checked: autoEnroll,
+                  onToggle: (v: boolean) => { setAutoEnroll(v); updateAutomationSetting('auto_enroll_outreach', v); },
+                },
+                {
+                  title: 'Auto-Approve & Dispatch Emails',
+                  desc: 'Send validated drafts immediately via Celery queue',
+                  checked: autoApprove,
+                  onToggle: (v: boolean) => { setAutoApprove(v); updateAutomationSetting('auto_approve_emails', v); },
+                },
+                {
+                  title: 'Auto-Convert to CRM',
+                  desc: 'Create Company, Contact & Deal records automatically',
+                  checked: autoCRM,
+                  onToggle: (v: boolean) => { setAutoCRM(v); updateAutomationSetting('auto_convert_crm', v); },
+                },
+                {
+                  title: 'Email Enrichment Engine',
+                  desc: 'Run website crawl & DNS MX pattern verification',
+                  checked: emailEnrichment,
+                  onToggle: (v: boolean) => { setEmailEnrichment(v); updateAutomationSetting('email_enrichment_enabled', v); },
+                },
+              ].map((item) => (
+                <label
+                  key={item.title}
+                  className="flex items-center justify-between p-3.5 rounded-xl bg-[#131B2E] border border-slate-800 cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-white">{item.title}</div>
+                    <div className="text-[11px] text-slate-400">{item.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={(e) => item.onToggle(e.target.checked)}
+                    className="w-4 h-4 accent-indigo-600"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Min Score for Outreach ({minScoreOutreach})
+                </label>
+                <input
+                  type="range"
+                  min={30}
+                  max={100}
+                  value={minScoreOutreach}
+                  onChange={(e) => setMinScoreOutreach(Number(e.target.value))}
+                  onMouseUp={() => updateAutomationSetting('min_score_for_outreach', minScoreOutreach)}
+                  className="w-full accent-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Min Score for CRM ({minScoreCRM})
+                </label>
+                <input
+                  type="range"
+                  min={30}
+                  max={100}
+                  value={minScoreCRM}
+                  onChange={(e) => setMinScoreCRM(Number(e.target.value))}
+                  onMouseUp={() => updateAutomationSetting('min_score_for_crm', minScoreCRM)}
+                  className="w-full accent-indigo-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h2 className="text-sm font-bold text-white">ICP Lead Scoring Weights</h2>
+                  <p className="text-xs text-slate-400">Total weight: {totalWeight}% (recommended 100%)</p>
+                </div>
+              </div>
+              <button
+                onClick={handleSaveWeights}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5" /> Save Weights
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { label: 'ICP Fit', val: icpFit, set: setIcpFit },
+                { label: 'Business Pain Signals', val: businessPain, set: setBusinessPain },
+                { label: 'Timing & Intent', val: timingIntent, set: setTimingIntent },
+                { label: 'Contact Reachability', val: reachability, set: setReachability },
+                { label: 'Evidence Quality', val: evidenceQuality, set: setEvidenceQuality },
+              ].map((w) => (
+                <div key={w.label} className="bg-[#131B2E] p-3 rounded-xl border border-slate-800">
+                  <div className="flex justify-between text-xs font-semibold text-slate-200 mb-1.5">
+                    <span>{w.label}</span>
+                    <span className="text-indigo-400">{w.val}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    value={w.val}
+                    onChange={(e) => w.set(Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         </div>
-
-        <button
-          onClick={saveAutomationSettings}
-          disabled={loading}
-          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-400 text-white rounded text-xs font-semibold shadow-sm flex items-center gap-1.5"
-        >
-          <Save className="w-3.5 h-3.5" /> {loading ? 'Saving...' : 'Save Automation Settings'}
-        </button>
-      </div>
-
-      {/* Security & Access Protection Card */}
-      <div className="bg-white border rounded-lg p-6 shadow-sm space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <Shield className="w-4 h-4 text-emerald-600" />
-            Security & Authentication
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Application security controls for private personal deployment.
-          </p>
-        </div>
-
-        <div className="bg-slate-50 p-4 rounded-md border text-xs space-y-2">
-          <div className="flex justify-between items-center">
-            <span className="font-semibold text-slate-700">Single-User Token Authentication:</span>
-            <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-              Active / Enforced via X-API-Key
-            </span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="font-semibold text-slate-700">SSRF Domain Protection:</span>
-            <span className="text-emerald-700 font-semibold">Enabled (Private IPs & Cloud Metadata Blocked)</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="font-semibold text-slate-700">Outbound Human Approval Guard:</span>
-            <span className={`font-semibold ${autoApprove ? 'text-amber-700' : 'text-emerald-700'}`}>
-              {autoApprove ? 'Auto-Approval Enabled (validated emails only)' : 'Enabled (100% manual review required)'}
-            </span>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -15,6 +15,7 @@ import {
   MessageSquare,
   CheckCircle2,
   AlertCircle,
+  Sparkles,
 } from 'lucide-react';
 
 interface LifecycleLead {
@@ -80,10 +81,10 @@ const EmailTrackerView: React.FC = () => {
   const [replySubject, setReplySubject] = useState('');
   const [replyBody, setReplyBody] = useState('');
   const [selectedRemoveIds, setSelectedRemoveIds] = useState<string[]>([]);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
 
-  const notify = (msg: string) => {
-    setToastMsg(msg);
+  const notify = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setToastMsg({ text, type });
     setTimeout(() => setToastMsg(null), 4000);
   };
 
@@ -91,6 +92,12 @@ const EmailTrackerView: React.FC = () => {
     queryKey: ['outreach-lifecycle-summary'],
     queryFn: async () => (await api.get('/outreach-lifecycle/summary')).data,
     refetchInterval: 15000,
+  });
+
+  const { data: trackingStats } = useQuery({
+    queryKey: ['email-tracking-stats'],
+    queryFn: async () => (await api.get('/email-tracking/stats')).data,
+    refetchInterval: 30000,
   });
 
   const { data: leadsData, isLoading } = useQuery({
@@ -106,25 +113,30 @@ const EmailTrackerView: React.FC = () => {
 
   const leads: LifecycleLead[] = leadsData?.items || [];
 
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
+    queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+    queryClient.invalidateQueries({ queryKey: ['email-tracking-stats'] });
+  };
+
   const syncMutation = useMutation({
     mutationFn: async () => (await api.post('/outreach-lifecycle/sync-and-run')).data,
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       const f = data?.followups || {};
       const r = data?.replies || {};
       notify(
         `Synced: ${r.matched_replies || 0} replies, ${f.queued_followups || 0} reminders queued, ${f.moved_to_remove || 0} moved to Remove.`
       );
     },
+    onError: () => notify('Sync failed. Check backend logs.', 'err'),
   });
 
   const sendFollowupNowMutation = useMutation({
     mutationFn: async (leadId: string) =>
       (await api.post(`/outreach-lifecycle/leads/${leadId}/send-followup-now`)).data,
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       notify(
         res.status === 'moved_to_remove'
           ? '3 weeks completed — moved to Remove section.'
@@ -137,8 +149,7 @@ const EmailTrackerView: React.FC = () => {
     mutationFn: async (leadId: string) =>
       (await api.post(`/outreach-lifecycle/leads/${leadId}/mark-human-manual`, { note: 'Moved manually for direct follow-up' })).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       notify('Moved to Human Manual section (automated reminders stopped).');
     },
   });
@@ -147,19 +158,18 @@ const EmailTrackerView: React.FC = () => {
     mutationFn: async ({ leadId, subject, body_text }: { leadId: string; subject: string; body_text: string }) =>
       (await api.post(`/outreach-lifecycle/leads/${leadId}/manual-reply`, { subject, body_text })).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       setReplyBody('');
       notify('Manual reply sent & logged!');
     },
+    onError: () => notify('Failed to send manual reply.', 'err'),
   });
 
   const removeLeadMutation = useMutation({
     mutationFn: async (leadId: string) =>
       (await api.delete(`/outreach-lifecycle/leads/${leadId}/remove`)).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       notify('Lead permanently removed.');
     },
   });
@@ -169,8 +179,7 @@ const EmailTrackerView: React.FC = () => {
       (await api.post('/outreach-lifecycle/leads/bulk-remove', { lead_ids })).data,
     onSuccess: (res) => {
       setSelectedRemoveIds([]);
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       notify(`Removed ${res.removed_count || 0} leads.`);
     },
   });
@@ -179,8 +188,7 @@ const EmailTrackerView: React.FC = () => {
     mutationFn: async (leadId: string) =>
       (await api.post(`/outreach-lifecycle/leads/${leadId}/restore`)).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['outreach-lifecycle-leads'] });
+      invalidateAll();
       notify('Lead restored to Weekly Follow-ups.');
     },
   });
@@ -199,31 +207,51 @@ const EmailTrackerView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <MailOpen className="w-6 h-6 text-indigo-600" />
-            Email Tracker, 3-Week Reminders & Human Manual
+          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
+            <MailOpen className="w-6 h-6 text-indigo-400" />
+            Email Tracker, 3-Week Reminders &amp; Human Manual
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Track email opens, auto-follow up every 7 days (up to 3 weeks), handle replies in Human Manual, or remove cold leads.
+          <p className="text-sm text-slate-400 mt-1">
+            Track opens &amp; replies, automate 7-day reminders (up to 3 weeks), handle replies in Human Manual, or remove cold leads.
           </p>
         </div>
 
-        <button
-          onClick={() => syncMutation.mutate()}
-          disabled={syncMutation.isPending}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-xs disabled:opacity-60 cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-          {syncMutation.isPending ? 'Checking Replies & Reminders...' : 'Check Replies & Run Reminders Now'}
-        </button>
+        <div className="flex items-center gap-3">
+          {trackingStats && (
+            <div className="hidden lg:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-[#0E1424] border border-slate-800 text-xs">
+              <span className="text-slate-400">
+                Open Rate: <strong className="text-blue-400">{trackingStats.open_rate_pct ?? 0}%</strong>
+              </span>
+              <span className="text-slate-700">|</span>
+              <span className="text-slate-400">
+                Reply Rate: <strong className="text-emerald-400">{trackingStats.reply_rate_pct ?? 0}%</strong>
+              </span>
+            </div>
+          )}
+
+          <button
+            onClick={() => syncMutation.mutate()}
+            disabled={syncMutation.isPending}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-indigo-500/20 disabled:opacity-60 cursor-pointer transition"
+          >
+            <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+            {syncMutation.isPending ? 'Checking Replies & Reminders...' : 'Check Replies & Run Reminders Now'}
+          </button>
+        </div>
       </div>
 
       {toastMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          {toastMsg}
+        <div
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+            toastMsg.type === 'err'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          {toastMsg.text}
         </div>
       )}
 
@@ -232,76 +260,86 @@ const EmailTrackerView: React.FC = () => {
         <button
           onClick={() => setActiveTab('NOT_OPENED')}
           className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-            activeTab === 'NOT_OPENED' ? 'border-slate-800 bg-slate-50 ring-1 ring-slate-800' : 'bg-white border-slate-200 hover:border-slate-300'
+            activeTab === 'NOT_OPENED'
+              ? 'border-slate-500 bg-[#131B2E] ring-1 ring-slate-500'
+              : 'bg-[#0E1424] border-slate-800 hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
             <span>NOT OPENED</span>
-            <EyeOff className="w-4 h-4 text-slate-400" />
+            <EyeOff className="w-4 h-4 text-slate-500" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{summary?.not_opened ?? 0}</div>
+          <div className="text-2xl font-bold text-white mt-1.5">{summary?.not_opened ?? 0}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">Auto-reminded weekly</div>
         </button>
 
         <button
           onClick={() => setActiveTab('OPENED')}
           className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-            activeTab === 'OPENED' ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600' : 'bg-white border-slate-200 hover:border-blue-300'
+            activeTab === 'OPENED'
+              ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/60'
+              : 'bg-[#0E1424] border-slate-800 hover:border-blue-500/40'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-blue-600">
+          <div className="flex items-center justify-between text-[11px] font-bold text-blue-400">
             <span>OPENED / SEEN</span>
-            <MailOpen className="w-4 h-4 text-blue-500" />
+            <MailOpen className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{summary?.opened_no_reply ?? 0}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Seen, waiting reply</div>
+          <div className="text-2xl font-bold text-white mt-1.5">{summary?.opened_no_reply ?? 0}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Seen, waiting reply</div>
         </button>
 
         <button
           onClick={() => setActiveTab('FOLLOWUPS')}
           className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-            activeTab === 'FOLLOWUPS' ? 'border-amber-600 bg-amber-50/50 ring-1 ring-amber-600' : 'bg-white border-slate-200 hover:border-amber-300'
+            activeTab === 'FOLLOWUPS'
+              ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500/60'
+              : 'bg-[#0E1424] border-slate-800 hover:border-amber-500/40'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-amber-600">
+          <div className="flex items-center justify-between text-[11px] font-bold text-amber-400">
             <span>WEEKLY LOOP (1–3 WKS)</span>
-            <Clock className="w-4 h-4 text-amber-500" />
+            <Clock className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{summary?.weekly_followups ?? 0}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">7-day reminder cadence</div>
+          <div className="text-2xl font-bold text-white mt-1.5">{summary?.weekly_followups ?? 0}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">7-day reminder cadence</div>
         </button>
 
         <button
           onClick={() => setActiveTab('HUMAN_MANUAL')}
           className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-            activeTab === 'HUMAN_MANUAL' ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-600' : 'bg-white border-slate-200 hover:border-emerald-300'
+            activeTab === 'HUMAN_MANUAL'
+              ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/60'
+              : 'bg-[#0E1424] border-slate-800 hover:border-emerald-500/40'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
-            <span>HUMAN MANUAL (REPLIED)</span>
-            <UserCheck className="w-4 h-4 text-emerald-600" />
+          <div className="flex items-center justify-between text-[11px] font-bold text-emerald-400">
+            <span>HUMAN MANUAL</span>
+            <UserCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">{summary?.human_manual ?? 0}</div>
-          <div className="text-[11px] text-emerald-600 mt-0.5">Direct human chat</div>
+          <div className="text-2xl font-bold text-emerald-400 mt-1.5">{summary?.human_manual ?? 0}</div>
+          <div className="text-[11px] text-emerald-300/70 mt-0.5">Replied — direct chat</div>
         </button>
 
         <button
           onClick={() => setActiveTab('COLD_REMOVE')}
           className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-            activeTab === 'COLD_REMOVE' ? 'border-rose-600 bg-rose-50/60 ring-1 ring-rose-600' : 'bg-white border-slate-200 hover:border-rose-300'
+            activeTab === 'COLD_REMOVE'
+              ? 'border-rose-500 bg-rose-500/10 ring-1 ring-rose-500/60'
+              : 'bg-[#0E1424] border-slate-800 hover:border-rose-500/40'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-rose-600">
+          <div className="flex items-center justify-between text-[11px] font-bold text-rose-400">
             <span>REMOVE SECTION</span>
-            <Trash2 className="w-4 h-4 text-rose-500" />
+            <Trash2 className="w-4 h-4 text-rose-400" />
           </div>
-          <div className="text-2xl font-bold text-rose-700 mt-1">{summary?.cold_remove ?? 0}</div>
-          <div className="text-[11px] text-rose-600 mt-0.5">No reply after 3 wks</div>
+          <div className="text-2xl font-bold text-rose-400 mt-1.5">{summary?.cold_remove ?? 0}</div>
+          <div className="text-[11px] text-rose-300/70 mt-0.5">No reply after 3 wks</div>
         </button>
       </div>
 
       {/* Tabs + Search */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#0E1424] p-3 rounded-xl border border-slate-800">
         <div className="flex flex-wrap gap-1.5">
           {[
             { key: 'ALL', label: 'All Tracked Emails' },
@@ -316,8 +354,8 @@ const EmailTrackerView: React.FC = () => {
               onClick={() => setActiveTab(t.key as TabKey)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === t.key
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-[#131B2E] text-slate-400 hover:text-white hover:bg-slate-800'
               }`}
             >
               {t.label}
@@ -326,34 +364,34 @@ const EmailTrackerView: React.FC = () => {
         </div>
 
         <div className="relative w-full md:w-64">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search company or city..."
-            className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full crm-input pl-9 pr-3 py-1.5 text-xs"
           />
         </div>
       </div>
 
       {/* HUMAN MANUAL SPLIT-PANE VIEW */}
       {activeTab === 'HUMAN_MANUAL' ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 min-h-[620px]">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 min-h-[600px]">
           {/* Left: Replied Clients */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-            <div className="p-3.5 border-b bg-emerald-50/60 flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-900 uppercase tracking-wide">
+          <div className="bg-[#0E1424] border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+            <div className="p-3.5 border-b border-slate-800 bg-emerald-500/10 flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-300 uppercase tracking-wide">
                 Replied Clients — Human Manual
               </span>
-              <span className="text-xs font-semibold text-emerald-700">{leads.length}</span>
+              <span className="text-xs font-bold text-emerald-400">{leads.length}</span>
             </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
               {isLoading ? (
-                <div className="p-6 text-center text-xs text-slate-400">Loading replies...</div>
+                <div className="p-6 text-center text-xs text-slate-500">Loading replies...</div>
               ) : leads.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400">
-                  No client replies yet. Click "Check Replies & Run Reminders Now" to poll IMAP/Mailpit, or move a lead here manually.
+                  No client replies yet. Click &quot;Check Replies &amp; Run Reminders Now&quot; to poll IMAP/Mailpit, or move a lead here manually.
                 </div>
               ) : (
                 leads.map((lead) => {
@@ -363,28 +401,30 @@ const EmailTrackerView: React.FC = () => {
                       key={lead.id}
                       onClick={() => selectManualLead(lead)}
                       className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-emerald-50 border-l-4 border-emerald-600' : 'hover:bg-slate-50'
+                        isSelected
+                          ? 'bg-emerald-500/10 border-l-4 border-emerald-500'
+                          : 'hover:bg-slate-800/40'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-slate-900 truncate">{lead.business_name}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-white truncate">{lead.business_name}</span>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
                             lead.outreach_stage === 'MANUAL_ACTIVE'
-                              ? 'bg-indigo-100 text-indigo-700'
-                              : 'bg-emerald-100 text-emerald-700'
+                              ? 'bg-indigo-500/20 text-indigo-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
                           }`}
                         >
                           {lead.outreach_stage === 'MANUAL_ACTIVE' ? 'TALKING' : 'NEW REPLY'}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-500 truncate mt-0.5">{lead.email}</div>
+                      <div className="text-xs text-slate-400 truncate mt-0.5">{lead.email}</div>
                       {lead.reply_snippet && (
-                        <p className="text-xs text-slate-600 line-clamp-2 mt-1.5 italic">
-                          "{lead.reply_snippet}"
+                        <p className="text-xs text-slate-300 line-clamp-2 mt-1.5 italic">
+                          &quot;{lead.reply_snippet}&quot;
                         </p>
                       )}
-                      <div className="text-[10px] text-slate-400 mt-1.5 flex justify-between">
+                      <div className="text-[10px] text-slate-500 mt-1.5 flex justify-between">
                         <span>Replied: {formatDate(lead.replied_at)}</span>
                         <span>Opens: {lead.email_open_count}</span>
                       </div>
@@ -396,65 +436,65 @@ const EmailTrackerView: React.FC = () => {
           </div>
 
           {/* Right: Direct Manual Conversation & Reply Box */}
-          <div className="md:col-span-2 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden">
+          <div className="md:col-span-2 bg-[#0E1424] border border-slate-800 rounded-xl flex flex-col overflow-hidden">
             {activeManualLead ? (
               <>
-                <div className="p-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <div className="p-4 border-b border-slate-800 bg-[#131B2E] flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">{activeManualLead.business_name}</h3>
-                    <div className="text-xs text-slate-500">
+                    <h3 className="text-base font-bold text-white">{activeManualLead.business_name}</h3>
+                    <div className="text-xs text-slate-400">
                       {activeManualLead.email} {activeManualLead.phone ? `• ${activeManualLead.phone}` : ''} •{' '}
                       {activeManualLead.city || ''}
                     </div>
                   </div>
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                     Auto Follow-ups Paused — Human Manual Active
                   </span>
                 </div>
 
                 {/* Thread History */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40 max-h-[340px]">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#090D16]/60 max-h-[340px]">
                   {activeManualLead.messages?.length > 0 ? (
                     activeManualLead.messages.map((m) => {
                       const isOut = m.direction === 'OUTBOUND';
                       return (
                         <div key={m.id} className={`flex flex-col ${isOut ? 'items-end' : 'items-start'}`}>
                           <div
-                            className={`max-w-lg rounded-xl px-4 py-3 text-xs leading-relaxed shadow-xs ${
+                            className={`max-w-lg rounded-xl px-4 py-3 text-xs leading-relaxed ${
                               isOut
                                 ? 'bg-indigo-600 text-white'
-                                : 'bg-white border border-emerald-200 text-slate-800'
+                                : 'bg-[#131B2E] border border-emerald-500/30 text-slate-200'
                             }`}
                           >
-                            <div className={`text-[10px] font-semibold mb-1 ${isOut ? 'text-indigo-100' : 'text-emerald-700'}`}>
+                            <div className={`text-[10px] font-semibold mb-1 ${isOut ? 'text-indigo-200' : 'text-emerald-400'}`}>
                               {isOut ? 'You (Manual / Outreach)' : `Client Reply (${m.sender})`}
                             </div>
                             <div className="whitespace-pre-wrap">{m.body}</div>
                             {m.suggested_reply && !isOut && (
                               <button
                                 onClick={() => setReplyBody(m.suggested_reply || '')}
-                                className="mt-2 text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-300 hover:underline cursor-pointer"
                               >
-                                Use AI Suggested Reply
+                                <Sparkles className="w-3 h-3" /> Use AI Suggested Reply
                               </button>
                             )}
                           </div>
-                          <span className="text-[10px] text-slate-400 mt-1">{formatDate(m.created_at)}</span>
+                          <span className="text-[10px] text-slate-500 mt-1">{formatDate(m.created_at)}</span>
                         </div>
                       );
                     })
                   ) : (
-                    <div className="bg-white border border-emerald-200 rounded-xl p-4 text-xs text-slate-700">
-                      <div className="font-semibold text-emerald-700 mb-1">Client Reply</div>
+                    <div className="bg-[#131B2E] border border-emerald-500/30 rounded-xl p-4 text-xs text-slate-200">
+                      <div className="font-semibold text-emerald-400 mb-1">Client Reply</div>
                       <div>{activeManualLead.reply_snippet || 'Client marked for Human Manual follow-up.'}</div>
                     </div>
                   )}
                 </div>
 
                 {/* Manual Reply Composer */}
-                <div className="p-4 border-t bg-white space-y-3">
-                  <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <MessageSquare className="w-4 h-4 text-emerald-600" />
+                <div className="p-4 border-t border-slate-800 bg-[#0E1424] space-y-3">
+                  <div className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                    <MessageSquare className="w-4 h-4 text-emerald-400" />
                     Direct Human Manual Reply
                   </div>
                   <input
@@ -462,14 +502,14 @@ const EmailTrackerView: React.FC = () => {
                     value={replySubject}
                     onChange={(e) => setReplySubject(e.target.value)}
                     placeholder={`Re: ${activeManualLead.business_name}`}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full crm-input px-3 py-2 text-xs"
                   />
                   <textarea
                     rows={4}
                     value={replyBody}
                     onChange={(e) => setReplyBody(e.target.value)}
                     placeholder="Write your personal reply to start talking directly with the client..."
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full crm-input px-3 py-2 text-xs"
                   />
                   <div className="flex justify-end">
                     <button
@@ -481,34 +521,34 @@ const EmailTrackerView: React.FC = () => {
                         })
                       }
                       disabled={!replyBody.trim() || manualReplyMutation.isPending}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
                     >
-                      <Send className="w-4 h-4" />
+                      <Send className="w-3.5 h-3.5" />
                       {manualReplyMutation.isPending ? 'Sending...' : 'Send Manual Reply'}
                     </button>
                   </div>
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-400">
-                <UserCheck className="w-10 h-10 mb-2 text-emerald-500" />
-                <p className="text-sm font-medium text-slate-600">Select a replied client to start talking manually</p>
+              <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-500">
+                <UserCheck className="w-10 h-10 mb-2 text-emerald-500/70" />
+                <p className="text-sm font-medium text-slate-400">Select a replied client to start talking manually</p>
               </div>
             )}
           </div>
         </div>
       ) : (
-        /* TABLE VIEW FOR ALL / OPENED / NOT_OPENED / FOLLOWUPS / REMOVE SECTION */
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        /* TABLE VIEW */
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl overflow-hidden">
           {activeTab === 'COLD_REMOVE' && selectedRemoveIds.length > 0 && (
-            <div className="px-4 py-2.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
-              <span className="text-xs font-semibold text-rose-800">
+            <div className="px-4 py-2.5 bg-rose-500/10 border-b border-rose-500/30 flex items-center justify-between">
+              <span className="text-xs font-semibold text-rose-300">
                 {selectedRemoveIds.length} lead(s) selected in Remove Section
               </span>
               <button
                 onClick={() => bulkRemoveMutation.mutate(selectedRemoveIds)}
                 disabled={bulkRemoveMutation.isPending}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Remove Selected Permanently
@@ -519,7 +559,7 @@ const EmailTrackerView: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                <tr className="bg-[#131B2E] border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   {activeTab === 'COLD_REMOVE' && (
                     <th className="py-3 px-3 w-10">
                       <input
@@ -531,7 +571,7 @@ const EmailTrackerView: React.FC = () => {
                       />
                     </th>
                   )}
-                  <th className="py-3 px-4">Company & Contact</th>
+                  <th className="py-3 px-4">Company &amp; Contact</th>
                   <th className="py-3 px-4">Email Open Status</th>
                   <th className="py-3 px-4">Weekly Reminder</th>
                   <th className="py-3 px-4">Last Sent</th>
@@ -541,23 +581,23 @@ const EmailTrackerView: React.FC = () => {
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-slate-800/70 text-sm">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400 text-xs">
+                    <td colSpan={7} className="py-10 text-center text-slate-500 text-xs">
                       Loading tracked emails...
                     </td>
                   </tr>
                 ) : leads.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
-                      <AlertCircle className="w-6 h-6 mx-auto mb-2 text-slate-300" />
+                    <td colSpan={7} className="py-12 text-center text-slate-500 text-xs">
+                      <AlertCircle className="w-6 h-6 mx-auto mb-2 text-slate-600" />
                       No leads found in this section.
                     </td>
                   </tr>
                 ) : (
                   leads.map((lead) => (
-                    <tr key={lead.id} className="hover:bg-slate-50/70">
+                    <tr key={lead.id} className="hover:bg-slate-800/30 transition-colors">
                       {activeTab === 'COLD_REMOVE' && (
                         <td className="py-3 px-3">
                           <input
@@ -572,42 +612,42 @@ const EmailTrackerView: React.FC = () => {
                         </td>
                       )}
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{lead.business_name}</div>
-                        <div className="text-xs text-slate-500">{lead.email || 'No email'}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="font-semibold text-white text-xs">{lead.business_name}</div>
+                        <div className="text-xs text-slate-400">{lead.email || 'No email'}</div>
+                        <div className="text-[11px] text-slate-500">
                           {[lead.category, lead.city].filter(Boolean).join(' • ')}
                         </div>
                       </td>
                       <td className="py-3 px-4">
                         {lead.replied_at ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
                             <UserCheck className="w-3.5 h-3.5" /> Replied
                           </span>
                         ) : lead.opened ? (
                           <div>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/25">
                               <MailOpen className="w-3.5 h-3.5" /> Opened ({lead.email_open_count}x)
                             </span>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
+                            <div className="text-[11px] text-slate-500 mt-0.5">
                               {formatDate(lead.last_opened_at)}
                             </div>
                           </div>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
                             <Mail className="w-3.5 h-3.5" /> Not Opened
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-xs font-semibold text-slate-700">
+                        <span className="text-xs font-semibold text-slate-200">
                           Week {lead.followup_count}/3
                         </span>
-                        <div className="text-[11px] text-slate-400">{lead.outreach_stage}</div>
+                        <div className="text-[11px] text-slate-500">{lead.outreach_stage}</div>
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600">
+                      <td className="py-3 px-4 text-xs text-slate-400">
                         {formatDate(lead.last_email_sent_at)}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600">
+                      <td className="py-3 px-4 text-xs text-slate-400">
                         {activeTab === 'COLD_REMOVE'
                           ? formatDate(lead.moved_to_remove_at || lead.updated_at)
                           : formatDate(lead.next_followup_at)}
@@ -618,7 +658,7 @@ const EmailTrackerView: React.FC = () => {
                             <>
                               <button
                                 onClick={() => restoreLeadMutation.mutate(lead.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
                                 title="Restore to Weekly Follow-up"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -626,7 +666,7 @@ const EmailTrackerView: React.FC = () => {
                               </button>
                               <button
                                 onClick={() => removeLeadMutation.mutate(lead.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg cursor-pointer"
                                 title="Permanently Remove"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -638,14 +678,14 @@ const EmailTrackerView: React.FC = () => {
                               {lead.followup_count < 3 && !lead.replied_at && (
                                 <button
                                   onClick={() => sendFollowupNowMutation.mutate(lead.id)}
-                                  className="px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer"
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 rounded-lg cursor-pointer"
                                 >
                                   Send Wk {lead.followup_count + 1} Now
                                 </button>
                               )}
                               <button
                                 onClick={() => markManualMutation.mutate(lead.id)}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                                className="px-2.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 rounded-lg cursor-pointer"
                               >
                                 Human Manual
                               </button>

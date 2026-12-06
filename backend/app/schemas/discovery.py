@@ -25,6 +25,7 @@ class DiscoveryJobCreate(BaseModel):
     
     # Provider preference (optional)
     preferred_provider: Optional[str] = Field(None, description="Preferred provider: apify, outscraper, google_places")
+    without_website_only: bool = Field(default=False, description="Only scrape businesses that do NOT have a website")
 
 
 class DiscoveryJobResponse(BaseModel):

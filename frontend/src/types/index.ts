@@ -114,6 +114,7 @@ export interface DiscoveryJobCreate {
   enrich_phones?: boolean;
   enrich_socials?: boolean;
   preferred_provider?: string;
+  without_website_only?: boolean;
 }
 
 export interface PaginatedResponse<T> {
