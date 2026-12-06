@@ -83,9 +83,10 @@ class AIService:
         snippets_text: str,
         raw_contacts: Optional[Dict[str, Any]],
     ) -> Optional[Dict[str, Any]]:
-        """Call Google Gemini 1.5/2.0 Flash REST API directly."""
+        """Call Google Gemini 4 / 3.x REST API directly."""
         prompt = cls._build_extraction_prompt(name, category, location, site_text, snippets_text, raw_contacts)
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+        model_name = getattr(settings, "GEMINI_MODEL", "gemini-4-hydrogen")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
 
         payload = {
             "systemInstruction": {
@@ -132,7 +133,7 @@ class AIService:
         }
 
         payload = {
-            "model": settings.OPENROUTER_MODEL or "google/gemini-2.0-flash-001",
+            "model": settings.OPENROUTER_MODEL or "google/gemini-4-hydrogen",
             "messages": [
                 {"role": "system", "content": cls.SYSTEM_PROMPT},
                 {"role": "user", "content": prompt}

@@ -129,10 +129,14 @@ class Settings(BaseSettings):
     SERPAPI_API_KEY: Optional[str] = None
     SEARCH_API_TIMEOUT: int = 30
 
-    # AI Intelligence Providers (Gemini / OpenRouter)
+    # AI Intelligence Providers (Gemini 4 Series / 3.x / OpenRouter)
     GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-4-hydrogen"
+    GEMINI_IMAGE_MODEL: str = "gemini-2.5-flash-image"
+    GEMINI_TTS_MODEL: str = "gemini-3-1-flash-tts"
+    GEMINI_VIDEO_MODEL: str = "veo-2.0-generate-001"
     OPENROUTER_API_KEY: Optional[str] = None
-    OPENROUTER_MODEL: str = "google/gemini-2.0-flash-001"
+    OPENROUTER_MODEL: str = "google/gemini-4-hydrogen"
     DEFAULT_AI_PROVIDER: str = "gemini"
     EMBEDDING_PROVIDER: str = "gemini"
 

@@ -112,8 +112,12 @@ class AutomationSettingsService:
     API_KEY_DEFINITIONS = [
         # AI Providers
         {"key": "GEMINI_API_KEY", "category": "AI Providers", "label": "Google Gemini API Key", "secret": True, "type": "string", "placeholder": "AIzaSy..."},
+        {"key": "GEMINI_MODEL", "category": "AI Providers", "label": "Gemini Text Model (gemini-4-hydrogen / gemini-4-neon / gemini-4-carbon / gemini-3.8-flash)", "secret": False, "type": "string", "placeholder": "gemini-4-hydrogen"},
+        {"key": "GEMINI_IMAGE_MODEL", "category": "AI Providers", "label": "Gemini Image Model (Nano Banana)", "secret": False, "type": "string", "placeholder": "gemini-2.5-flash-image"},
+        {"key": "GEMINI_TTS_MODEL", "category": "AI Providers", "label": "Gemini Audio/TTS Model (gemini-3-1-flash-tts / gemini-2.5-flash-preview-tts)", "secret": False, "type": "string", "placeholder": "gemini-3-1-flash-tts"},
+        {"key": "GEMINI_VIDEO_MODEL", "category": "AI Providers", "label": "Gemini Video Model", "secret": False, "type": "string", "placeholder": "veo-2.0-generate-001"},
         {"key": "OPENROUTER_API_KEY", "category": "AI Providers", "label": "OpenRouter API Key", "secret": True, "type": "string", "placeholder": "sk-or-v1-..."},
-        {"key": "OPENROUTER_MODEL", "category": "AI Providers", "label": "OpenRouter Model", "secret": False, "type": "string", "placeholder": "google/gemini-2.0-flash-001"},
+        {"key": "OPENROUTER_MODEL", "category": "AI Providers", "label": "OpenRouter Model", "secret": False, "type": "string", "placeholder": "google/gemini-4-hydrogen"},
         {"key": "DEFAULT_AI_PROVIDER", "category": "AI Providers", "label": "Default AI Provider (gemini / openrouter)", "secret": False, "type": "string", "placeholder": "gemini"},
 
         # Discovery & Scraping

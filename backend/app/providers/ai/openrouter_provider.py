@@ -18,8 +18,16 @@ class OpenRouterAIProvider(BaseAIProvider):
     provider_name: str = "openrouter"
 
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
-        self.api_key = api_key or settings.OPENROUTER_API_KEY
-        self.model = model or settings.OPENROUTER_MODEL
+        self._override_key = api_key
+        self._override_model = model
+
+    @property
+    def api_key(self) -> Optional[str]:
+        return self._override_key or settings.OPENROUTER_API_KEY
+
+    @property
+    def model(self) -> str:
+        return self._override_model or settings.OPENROUTER_MODEL or "google/gemini-4-hydrogen"
 
     def is_available(self) -> bool:
         return bool(self.api_key)

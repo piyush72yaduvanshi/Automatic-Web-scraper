@@ -3,7 +3,7 @@
 from typing import Dict, Any, List, Optional
 import os
 import mimetypes
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query, Body
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -146,3 +146,48 @@ def serve_local_fallback_file(object_path: str):
         media_type=guess_type or "application/octet-stream",
         headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"}
     )
+
+
+@router.post("/ai/generate-image")
+async def ai_generate_image(payload: dict = Body(...)):
+    """Generate an AI image using Gemini 2.5 Flash Image / OpenRouter / Pillow fallback."""
+    from app.services.media_generation_service import MediaGenerationService
+    prompt = (payload.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="prompt is required")
+    aspect_ratio = payload.get("aspect_ratio", "16:9")
+    return await MediaGenerationService.generate_image(prompt=prompt, aspect_ratio=aspect_ratio)
+
+
+@router.post("/ai/generate-audio")
+async def ai_generate_audio(payload: dict = Body(...)):
+    """Generate natural voiceover audio (WAV) using Gemini 2.5 Flash Preview TTS."""
+    from app.services.media_generation_service import MediaGenerationService
+    text = (payload.get("text") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text is required")
+    voice_name = payload.get("voice_name", "Kore")
+    return await MediaGenerationService.generate_audio(text=text, voice_name=voice_name)
+
+
+@router.post("/ai/generate-video")
+async def ai_generate_video(payload: dict = Body(...)):
+    """Start Gemini Veo video generation job (:predictLongRunning)."""
+    from app.services.media_generation_service import MediaGenerationService
+    prompt = (payload.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="prompt is required")
+    aspect_ratio = payload.get("aspect_ratio", "16:9")
+    duration_seconds = int(payload.get("duration_seconds", 8))
+    return await MediaGenerationService.start_video_generation(
+        prompt=prompt,
+        aspect_ratio=aspect_ratio,
+        duration_seconds=duration_seconds,
+    )
+
+
+@router.get("/ai/video-status")
+async def ai_video_status(operation_name: str = Query(..., description="Operation resource name")):
+    """Poll Gemini Veo video generation status and download MP4 when ready."""
+    from app.services.media_generation_service import MediaGenerationService
+    return await MediaGenerationService.poll_video_operation(operation_name=operation_name)

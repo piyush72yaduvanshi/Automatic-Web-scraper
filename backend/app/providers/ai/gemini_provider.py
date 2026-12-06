@@ -17,10 +17,18 @@ class GeminiAIProvider(BaseAIProvider):
 
     provider_name: str = "gemini"
 
-    def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or settings.GEMINI_API_KEY
-        self.model = "gemini-1.5-flash"
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
+        self._override_key = api_key
+        self._override_model = model
         self.embedding_model = "text-embedding-004"
+
+    @property
+    def api_key(self) -> Optional[str]:
+        return self._override_key or settings.GEMINI_API_KEY
+
+    @property
+    def model(self) -> str:
+        return self._override_model or getattr(settings, "GEMINI_MODEL", "gemini-4-hydrogen")
 
     def is_available(self) -> bool:
         return bool(self.api_key and not self.api_key.startswith("sk-or-"))
