@@ -35,9 +35,9 @@ except Exception as e:
 
 db_url = str(settings.DATABASE_URL)
 
-# Configure engine arguments safely based on dialect
+# Configure engine arguments safely based on dialect (disable noisy SQL echo for fast throughput)
 engine_kwargs = {
-    "echo": settings.DEBUG,
+    "echo": False,
 }
 
 if db_url.startswith("sqlite"):
@@ -45,8 +45,8 @@ if db_url.startswith("sqlite"):
 else:
     engine_kwargs.update({
         "pool_pre_ping": True,
-        "pool_size": settings.DATABASE_POOL_SIZE,
-        "max_overflow": settings.DATABASE_MAX_OVERFLOW,
+        "pool_size": max(15, settings.DATABASE_POOL_SIZE),
+        "max_overflow": max(25, settings.DATABASE_MAX_OVERFLOW),
         "pool_recycle": getattr(settings, "DATABASE_POOL_RECYCLE", 3600),
     })
 

@@ -54,9 +54,14 @@ const Leads = () => {
   const [isScanningNew, setIsScanningNew] = useState(false);
   const [scanStatusMsg, setScanStatusMsg] = useState('');
 
-  // Row-level Scanning State
+  // Row-level Scanning & Toast State
   const [scanningLeadId, setScanningLeadId] = useState<string | null>(null);
   const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const notify = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   const handleExportFormat = async (format: 'csv' | 'excel' | 'pdf') => {
     try {
@@ -80,9 +85,10 @@ const Leads = () => {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
+      notify(`Downloaded ${format.toUpperCase()} export!`);
     } catch (err) {
       console.error(`Export ${format} failed:`, err);
-      alert(`Failed to download ${format.toUpperCase()} file.`);
+      notify(`Failed to download ${format.toUpperCase()} file.`);
     }
   };
 
@@ -92,6 +98,7 @@ const Leads = () => {
     try {
       await api.post(`/leads/${leadId}/scan`);
       await refetch();
+      notify('Lead re-scanned & enriched!');
     } catch (err) {
       console.error('Scan error:', err);
     } finally {
@@ -99,13 +106,13 @@ const Leads = () => {
     }
   };
 
-  // Delete a single lead
+  // Delete a single lead cleanly
   const handleDeleteRow = async (leadId: string) => {
-    if (!window.confirm('Delete this lead?')) return;
     setDeletingLeadId(leadId);
     try {
       await api.delete(`/leads/${leadId}`);
       await refetch();
+      notify('Lead deleted.');
     } catch (err) {
       console.error('Delete error:', err);
     } finally {
@@ -158,6 +165,11 @@ const Leads = () => {
 
   return (
     <div className="space-y-6">
+      {toastMsg && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-semibold">
+          {toastMsg}
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
         <div>

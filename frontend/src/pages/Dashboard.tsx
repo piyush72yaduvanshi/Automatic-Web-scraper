@@ -1,21 +1,19 @@
 import { Link } from 'react-router-dom';
 import {
   Users,
-  Mail,
-  Phone,
+  MailOpen,
+  UserCheck,
+  Send,
+  Kanban,
+  Search,
+  ArrowRight,
   CheckCircle,
   XCircle,
   Clock,
-  Kanban,
-  Send,
-  Bot,
-  ArrowRight,
-  ShieldCheck,
-  HardDrive,
-  Cpu,
-  Workflow,
+  Activity,
+  Settings,
   Sparkles,
-  TrendingUp,
+  Trash2,
 } from 'lucide-react';
 import { useStats } from '../hooks/useStats';
 import { useJobs } from '../hooks/useJobs';
@@ -28,350 +26,234 @@ const Dashboard = () => {
 
   const { data: overview } = useQuery<any>({
     queryKey: ['analytics_dashboard_overview'],
-    queryFn: async () => {
-      const res = await api.get('/analytics/overview');
-      return res.data;
-    },
-    refetchInterval: 15000,
+    queryFn: async () => (await api.get('/analytics/overview')).data,
+    refetchInterval: 20000,
+  });
+
+  const { data: lifecycle } = useQuery<any>({
+    queryKey: ['dashboard_lifecycle_summary'],
+    queryFn: async () => (await api.get('/outreach-lifecycle/summary')).data,
+    refetchInterval: 20000,
+  });
+
+  const { data: health } = useQuery<any>({
+    queryKey: ['dashboard_health'],
+    queryFn: async () => (await api.get('/health')).data,
+    refetchInterval: 30000,
+  });
+
+  const { data: queueStatus } = useQuery<any>({
+    queryKey: ['dashboard_queue_status'],
+    queryFn: async () => (await api.get('/email-queue/status')).data,
+    refetchInterval: 30000,
   });
 
   const statCards = [
     {
       title: 'Discovered Leads',
-      value: stats?.total_leads || 0,
+      value: stats?.total_leads ?? 0,
+      sub: `${stats?.emails_found ?? 0} emails • ${stats?.phones_found ?? 0} phones`,
       icon: Users,
-      gradient: 'from-blue-600/20 to-cyan-600/20',
-      border: 'border-blue-500/30',
-      iconColor: 'text-blue-400',
-      iconBg: 'bg-blue-500/15',
+      accent: 'text-indigo-400',
+      border: 'border-indigo-500/25',
+      to: '/leads',
+    },
+    {
+      title: 'Emails Tracked',
+      value: lifecycle?.total_tracked ?? 0,
+      sub: `${lifecycle?.opened_no_reply ?? 0} opened • ${lifecycle?.not_opened ?? 0} unopened`,
+      icon: MailOpen,
+      accent: 'text-blue-400',
+      border: 'border-blue-500/25',
+      to: '/email-tracker',
+    },
+    {
+      title: 'Human Manual (Replies)',
+      value: lifecycle?.human_manual ?? 0,
+      sub: `${lifecycle?.cold_remove ?? 0} in Remove queue`,
+      icon: UserCheck,
+      accent: 'text-emerald-400',
+      border: 'border-emerald-500/25',
+      to: '/email-tracker',
+    },
+    {
+      title: 'Pending Approvals',
+      value: overview?.tasks_and_calendar?.pending_approvals ?? 0,
+      sub: `${queueStatus?.total_in_flight ?? 0} in Celery queue`,
+      icon: Send,
+      accent: 'text-amber-400',
+      border: 'border-amber-500/25',
+      to: '/outreach',
     },
     {
       title: 'Open Pipeline Value',
       value: overview?.pipeline?.open_pipeline_value
         ? `$${overview.pipeline.open_pipeline_value.toLocaleString()}`
         : '$0',
+      sub: `${overview?.pipeline?.total_deals ?? 0} active deals`,
       icon: Kanban,
-      gradient: 'from-emerald-600/20 to-teal-600/20',
-      border: 'border-emerald-500/30',
-      iconColor: 'text-emerald-400',
-      iconBg: 'bg-emerald-500/15',
-    },
-    {
-      title: 'Verified Emails',
-      value: stats?.emails_found || 0,
-      icon: Mail,
-      gradient: 'from-indigo-600/20 to-purple-600/20',
-      border: 'border-indigo-500/30',
-      iconColor: 'text-indigo-400',
-      iconBg: 'bg-indigo-500/15',
-    },
-    {
-      title: 'Phone Numbers',
-      value: stats?.phones_found || 0,
-      icon: Phone,
-      gradient: 'from-amber-600/20 to-orange-600/20',
-      border: 'border-amber-500/30',
-      iconColor: 'text-amber-400',
-      iconBg: 'bg-amber-500/15',
-    },
-    {
-      title: 'Pending Approvals',
-      value: overview?.tasks_and_calendar?.pending_approvals || 0,
-      icon: Send,
-      gradient: 'from-rose-600/20 to-pink-600/20',
-      border: 'border-rose-500/30',
-      iconColor: 'text-rose-400',
-      iconBg: 'bg-rose-500/15',
+      accent: 'text-purple-400',
+      border: 'border-purple-500/25',
+      to: '/pipeline',
     },
   ];
 
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'COMPLETED':
-        return <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />;
+        return <CheckCircle className="w-4 h-4 text-emerald-400" />;
       case 'FAILED':
-        return <XCircle className="w-3.5 h-3.5 text-rose-400" />;
-      case 'RUNNING':
-      case 'QUEUED':
-        return <Clock className="w-3.5 h-3.5 text-cyan-400 animate-spin" />;
+        return <XCircle className="w-4 h-4 text-rose-400" />;
       default:
-        return null;
+        return <Clock className="w-4 h-4 text-indigo-400 animate-spin" />;
     }
   };
 
-  if (statsLoading || jobsLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-9 h-9 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-medium text-slate-400">Loading intelligence command center...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Hero Command Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#131B34] via-[#0E1528] to-[#0A0E1A] border border-indigo-500/20 p-6 md:p-8 shadow-2xl shadow-indigo-950/40">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-indigo-500/10 via-blue-500/5 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-cyan-500/5 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1.5 shadow-sm">
-                <Sparkles className="w-3 h-3 text-indigo-400" />
-                Autonomous Sales OS
-              </span>
-              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-1">
-                <HardDrive className="w-3 h-3 text-emerald-400" />
-                MinIO Connected
-              </span>
-              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/25 flex items-center gap-1">
-                <Cpu className="w-3 h-3 text-cyan-400" />
-                pgvector RAG Active
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Enterprise Revenue &amp; GTM Command Center
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Autonomous prospect discovery, ICP evaluation, deal orchestration, native multi-platform social marketing, and verified outbound sequences.
-            </p>
+    <div className="space-y-6">
+      {/* Executive Hero Bar */}
+      <div className="bg-gradient-to-r from-[#0E1424] via-[#131B2E] to-[#0E1424] border border-slate-800 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[11px] font-semibold mb-2">
+            <Sparkles className="w-3 h-3" /> AI-Native Sales &amp; Outreach Command Center
           </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            Lead Discovery, 3-Week Follow-ups &amp; CRM Pipeline
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Discover businesses (with or without websites), extract Email/WhatsApp/Telegram, automate 7-day reminders, and handle replies manually.
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              to="/discovery"
-              className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/25 hover:shadow-indigo-600/40 transition-all flex items-center gap-2 group"
-            >
-              <span>Launch Discovery</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-            <Link
-              to="/outreach"
-              className="px-4 py-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2"
-            >
-              <Send className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Approvals ({overview?.tasks_and_calendar?.pending_approvals || 0})</span>
-            </Link>
-            <Link
-              to="/pipeline"
-              className="px-4 py-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2"
-            >
-              <Kanban className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Kanban</span>
-            </Link>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/discovery"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-indigo-500/20 transition"
+          >
+            <Search className="w-3.5 h-3.5" /> New Discovery Scan
+          </Link>
+          <Link
+            to="/email-tracker"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#0B0F19] hover:bg-slate-800 text-emerald-300 border border-emerald-500/30 text-xs font-semibold rounded-xl transition"
+          >
+            <UserCheck className="w-3.5 h-3.5" /> Human Manual
+          </Link>
+          <Link
+            to="/settings"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#0B0F19] hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold rounded-xl transition"
+          >
+            <Settings className="w-3.5 h-3.5" /> API Settings
+          </Link>
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {statCards.map((stat) => {
-          const Icon = stat.icon;
+        {statCards.map((card) => {
+          const Icon = card.icon;
           return (
-            <div
-              key={stat.title}
-              className={`relative overflow-hidden rounded-xl bg-gradient-to-b ${stat.gradient} bg-[#0E1424] border ${stat.border} p-5 shadow-lg transition-all hover:scale-[1.01] hover:border-slate-600`}
+            <Link
+              key={card.title}
+              to={card.to}
+              className={`bg-[#0E1424] border ${card.border} hover:border-indigo-500/50 rounded-xl p-4 transition-all group`}
             >
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{stat.title}</p>
-                  <p className="text-2xl font-black text-white mt-2 tracking-tight">
-                    {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
-                  </p>
-                </div>
-                <div className={`${stat.iconBg} ${stat.iconColor} p-2.5 rounded-xl border border-white/5`}>
-                  <Icon className="w-5 h-5" />
-                </div>
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span>{card.title}</span>
+                <Icon className={`w-4 h-4 ${card.accent}`} />
               </div>
-              <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-400">
-                <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                  <TrendingUp className="w-3 h-3" /> Live Engine
-                </span>
-                <span>Real-time DB</span>
+              <div className="text-2xl font-bold text-white mt-2 tabular-nums">
+                {statsLoading ? '—' : card.value}
               </div>
-            </div>
+              <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+                <span className="truncate">{card.sub}</span>
+                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 text-indigo-400 transition shrink-0" />
+              </div>
+            </Link>
           );
         })}
       </div>
 
-      {/* Operational Highlights Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Card 1: Pipeline Highlights */}
-        <div className="rounded-xl bg-[#0E1424] border border-slate-800 p-5 space-y-4 shadow-md">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Kanban className="w-4 h-4 text-emerald-400" /> Pipeline &amp; Revenue
-            </h3>
-            <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              Active
-            </span>
+      {/* Main Split: Recent Jobs + Live Infrastructure */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Recent Discovery Jobs */}
+        <div className="lg:col-span-2 bg-[#0E1424] border border-slate-800 rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-slate-800 bg-[#131B2E] flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Recent Discovery Scans
+            </h2>
+            <Link to="/jobs" className="text-xs font-semibold text-indigo-400 hover:underline">
+              View All Jobs →
+            </Link>
           </div>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Active Deals:</span>
-              <span className="font-bold text-white">{overview?.pipeline?.active_deals_count || 0}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Won Revenue:</span>
-              <span className="font-bold text-emerald-400">
-                ${overview?.pipeline?.won_value?.toLocaleString() || 0}
-              </span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Pending Actions:</span>
-              <span className="font-bold text-amber-400">
-                {overview?.tasks_and_calendar?.pending_tasks || 0} tasks due
-              </span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-400">Scheduled Meetings:</span>
-              <span className="font-bold text-indigo-400">
-                {overview?.tasks_and_calendar?.scheduled_meetings || 0} calls
-              </span>
-            </div>
-          </div>
-
-          <Link
-            to="/pipeline"
-            className="text-xs text-indigo-400 font-semibold inline-flex items-center gap-1.5 hover:text-indigo-300 transition-colors pt-1"
-          >
-            <span>Open Kanban Board</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {/* Card 2: AI Autonomous Agents */}
-        <div className="rounded-xl bg-[#0E1424] border border-slate-800 p-5 space-y-4 shadow-md">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Bot className="w-4 h-4 text-indigo-400" /> AI Agent Swarm
-            </h3>
-            <span className="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-              15 Agents
-            </span>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Specialized Agents:</span>
-              <span className="font-bold text-white">15 Registered</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Execution Success Rate:</span>
-              <span className="font-bold text-emerald-400">
-                {overview?.ai_telemetry?.success_rate || '100%'}
-              </span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Total Telemetry Runs:</span>
-              <span className="font-bold text-white">{overview?.ai_telemetry?.total_agent_runs || 0}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-400">Failover Mode:</span>
-              <span className="font-bold text-cyan-400">Gemini + OpenRouter + Heuristic</span>
-            </div>
-          </div>
-
-          <Link
-            to="/agents"
-            className="text-xs text-indigo-400 font-semibold inline-flex items-center gap-1.5 hover:text-indigo-300 transition-colors pt-1"
-          >
-            <span>Manage AI Agents</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {/* Card 3: Architecture & Security */}
-        <div className="rounded-xl bg-[#0E1424] border border-slate-800 p-5 space-y-4 shadow-md">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" /> Architecture &amp; Governance
-            </h3>
-            <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
-              Verified
-            </span>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Automation Engine:</span>
-              <span className="font-bold text-emerald-400">Native Python (Zero n8n)</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Object Store (Images):</span>
-              <span className="font-bold text-emerald-400">MinIO S3 Compatible</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-              <span className="text-slate-400">Vector Search (RAG):</span>
-              <span className="font-bold text-emerald-400">pgvector Cosine Distance</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-400">Deliverability Kill-Switch:</span>
-              <span className="font-bold text-emerald-400">Armed &amp; Ready</span>
-            </div>
-          </div>
-
-          <Link
-            to="/integrations"
-            className="text-xs text-indigo-400 font-semibold inline-flex items-center gap-1.5 hover:text-indigo-300 transition-colors pt-1"
-          >
-            <span>Inspect System Health</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Recent Discovery Jobs */}
-      <div className="rounded-xl bg-[#0E1424] border border-slate-800 shadow-md overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/40">
-          <div className="flex items-center gap-2.5">
-            <Workflow className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-bold text-white tracking-tight">Recent Discovery &amp; Scraping Jobs</h2>
-          </div>
-          <Link
-            to="/jobs"
-            className="text-xs text-indigo-400 font-semibold hover:text-indigo-300 transition-colors flex items-center gap-1"
-          >
-            <span>View All Jobs</span>
-            <ArrowRight className="w-3 h-3" />
-          </Link>
-        </div>
-
-        <div className="p-5">
-          {recentJobs && recentJobs.items.length > 0 ? (
-            <div className="divide-y divide-slate-800/60">
-              {recentJobs.items.map((job) => (
-                <div key={job.id} className="py-3.5 flex items-center justify-between first:pt-0 last:pb-0">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs font-bold text-white">{job.search_query}</p>
-                      {getStatusIcon(job.status)}
+          <div className="divide-y divide-slate-800/70">
+            {jobsLoading ? (
+              <div className="p-8 text-center text-xs text-slate-500">Loading recent scans...</div>
+            ) : (recentJobs?.items || []).length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-500">
+                No discovery jobs yet. Start a scan from Lead Discovery!
+              </div>
+            ) : (
+              (recentJobs?.items || []).map((job: any) => (
+                <div key={job.id} className="p-4 flex items-center justify-between gap-4 hover:bg-slate-800/30">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {getStatusIcon(job.status)}
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white truncate">
+                        {job.search_query} — <span className="text-slate-400">{job.location}</span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Provider: {job.provider} • Found {job.total_found} • Qualified {job.total_enriched}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-400">{job.location}</p>
                   </div>
-                  <div className="text-right text-xs">
-                    <p className="font-bold text-white">{job.total_found} leads found</p>
-                    <p className="text-[11px] text-slate-400">{job.total_enriched} fully enriched</p>
-                  </div>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">
+                    {job.status}
+                  </span>
                 </div>
-              ))}
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Live System Status */}
+        <div className="bg-[#0E1424] border border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <Activity className="w-4 h-4 text-emerald-400" /> Live Infrastructure
+            </h2>
+            <Link to="/monitoring" className="text-xs font-semibold text-indigo-400 hover:underline">
+              Details →
+            </Link>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+              <span className="text-slate-300">FastAPI &amp; PostgreSQL</span>
+              <span className={`font-bold ${health?.status === 'healthy' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {health?.status === 'healthy' ? 'HEALTHY' : 'CHECKING'}
+              </span>
             </div>
-          ) : (
-            <div className="text-center py-8 space-y-2">
-              <p className="text-slate-400 text-xs">No active discovery jobs logged yet.</p>
-              <Link
-                to="/discovery"
-                className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-semibold"
-              >
-                Launch your first business scan &rarr;
+            <div className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+              <span className="text-slate-300">Celery &amp; Redis Queue</span>
+              <span className={`font-bold ${queueStatus?.status === 'healthy' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {queueStatus?.status === 'healthy' ? `ACTIVE (${queueStatus?.total_in_flight ?? 0} queued)` : 'CHECKING'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+              <span className="text-slate-300">Weekly Follow-up Loop</span>
+              <span className="font-bold text-indigo-400">
+                {lifecycle?.weekly_followups ?? 0} Active
+              </span>
+            </div>
+            <div className="flex items-center justify-between bg-[#131B2E] px-3.5 py-2.5 rounded-lg border border-slate-800">
+              <span className="text-slate-300 flex items-center gap-1.5">
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" /> Remove Queue (3+ Wks)
+              </span>
+              <Link to="/email-tracker" className="font-bold text-rose-400 hover:underline">
+                {lifecycle?.cold_remove ?? 0} Leads
               </Link>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>
