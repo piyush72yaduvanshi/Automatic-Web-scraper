@@ -89,3 +89,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# 10. External Cloned Repositories
+external_repos/
