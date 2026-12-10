@@ -590,8 +590,8 @@ export const ContentSocialView: React.FC = () => {
                         }}
                         className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition text-left ${
                           isChecked
-                            ? 'bg-indigo-950/60 border-indigo-500/60 text-white'
-                            : 'bg-gray-800/60 border-gray-700 text-gray-400 hover:bg-gray-800'
+                            ? 'bg-[#ECE8FF] border-[#7057D9] text-[#171525] font-bold'
+                            : 'bg-[#F7F5FF] border-[#E8E4F3] text-[#171525] hover:bg-[#ECE8FF]'
                         }`}
                       >
                         {p.icon}

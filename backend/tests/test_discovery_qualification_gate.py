@@ -8,6 +8,8 @@ from app.services.discovery_service import DiscoveryService
 @pytest.mark.asyncio
 async def test_disqualified_candidate_is_not_persisted():
     db = MagicMock()
+    db.query.return_value.filter.return_value.first.return_value = None
+    db.query.return_value.filter.return_value.all.return_value = []
     enricher = MagicMock()
     enricher.enrich_lead = AsyncMock(return_value={
         "emails": [],
@@ -34,6 +36,8 @@ async def test_disqualified_candidate_is_not_persisted():
 @pytest.mark.asyncio
 async def test_qualified_candidate_is_persisted_and_auto_processed():
     db = MagicMock()
+    db.query.return_value.filter.return_value.first.return_value = None
+    db.query.return_value.filter.return_value.all.return_value = []
     enricher = MagicMock()
     enricher.enrich_lead = AsyncMock(return_value={
         "emails": [{"email": "hello@qualityclinic.in", "source_url": "https://qualityclinic.in"}],

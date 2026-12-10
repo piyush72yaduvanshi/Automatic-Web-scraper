@@ -228,10 +228,10 @@ export const CampaignsView: React.FC = () => {
                 </button>
                 <button
                   onClick={() => handleToggleStatus(c.id, c.status)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 border ${
                     c.status === 'ACTIVE'
-                      ? 'bg-amber-900/40 hover:bg-amber-900/60 text-amber-300'
-                      : 'bg-emerald-900/40 hover:bg-emerald-900/60 text-emerald-300'
+                      ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300'
+                      : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300'
                   }`}
                 >
                   {c.status === 'ACTIVE' ? <><Pause className="w-3.5 h-3.5" /> Pause</> : <><Play className="w-3.5 h-3.5" /> Activate</>}

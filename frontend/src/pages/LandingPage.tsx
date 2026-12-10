@@ -1,22 +1,21 @@
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
 import {
   Sparkles,
   Search,
-  MailOpen,
   Bot,
-  Webhook,
   Code2,
   ArrowRight,
   ShieldCheck,
-  Zap,
-  Globe,
   LayoutDashboard,
-  Layers,
   CheckCircle2,
-  UserCheck,
-  Terminal,
+  Target,
+  Clock,
+  Briefcase,
+  Layers,
+  Lock,
 } from 'lucide-react';
 
 const LandingPage: React.FC = () => {
@@ -25,218 +24,291 @@ const LandingPage: React.FC = () => {
     queryFn: async () => (await api.get('/stats')).data,
   });
 
+  const productFamilies = [
+    {
+      code: 'MM-HRMS',
+      name: 'HRMS & Payroll Automation',
+      audience: 'SMEs, multi-location employers & HR teams',
+      signals: 'Hiring surges, manual attendance/payroll pain, HRMS demo requests',
+    },
+    {
+      code: 'MM-ERP',
+      name: 'ERP & Office Management',
+      audience: 'Factories, distributors & multi-branch operations',
+      signals: 'Disconnected spreadsheets, manual approvals, inventory bottlenecks',
+    },
+    {
+      code: 'MM-WEB',
+      name: 'Website Development',
+      audience: 'Startups, local businesses & service providers',
+      signals: 'No website found on Maps, outdated UX, redesign RFPs',
+    },
+    {
+      code: 'MM-MOB',
+      name: 'Mobile App Development',
+      audience: 'Consumer brands, FinTech, EdTech & field-force teams',
+      signals: 'Android/iOS app RFPs, launch announcements, mobile initiatives',
+    },
+    {
+      code: 'MM-CUSTOM',
+      name: 'Custom Software & AI Automation',
+      audience: 'Operations-heavy B2B teams & agencies',
+      signals: 'API integration needs, legacy modernization, workflow automation',
+    },
+    {
+      code: 'MM-SEO',
+      name: 'Digital Marketing & Technical SEO',
+      audience: 'D2C brands, SaaS & multi-city clinics',
+      signals: 'Organic traffic decline, SEO agency RFPs, paid acquisition hiring',
+    },
+  ];
+
+  const agentTeams = [
+    { group: 'Executive & Qualification', agents: 'AG-01 Growth Officer • AG-02 Senior BDE Head (25+ yr persona)', role: 'Sets project priorities, ICP rules, G1–G6 gates & Sales-Qualified Hot handoff.' },
+    { group: 'Discovery & Intelligence', agents: 'AG-03 Hot Lead Scout • AG-04 Market Intel • AG-05 Account Strategy', role: 'Finds evidence-backed buying signals with source URLs, timestamps & account plans.' },
+    { group: 'Marketing, SEO & Content', agents: 'AG-06 Marketing Mgr • AG-07 Social • AG-08 SEO • AG-09 Content • AG-10 Copy', role: 'Builds omnichannel calendars, on-page SEO audits & factual copy from approved claims.' },
+    { group: 'Creative, Video & Outreach', agents: 'AG-11 Creative • AG-12 Video • AG-13 Ads • AG-14 Outreach • AG-15 Analyst', role: 'Produces brand visuals, reels, campaign scenarios, personalized drafts & BDE reports.' },
+  ];
+
   const features = [
     {
+      icon: Target,
+      title: 'Deterministic 100-Pt Scoring & G1–G6 Gates',
+      desc: 'Zero AI guesswork: missing budget or timeline scores 0. AI Hot Candidates (>=80) stay strictly separated from human-confirmed Sales-Qualified Hot leads.',
+      to: '/growth-department',
+    },
+    {
       icon: Search,
-      title: 'Maps Discovery + No-Website Mode',
-      desc: 'Scrape local businesses from Google Maps with strict duplicate skipping, plus a dedicated Without-Website filter.',
+      title: '2,000-Lead Multi-Hub & No-Website Discovery',
+      desc: 'Parallel 30-city India & global Maps radar with strict duplicate skipping, plus a dedicated Without-Website filter for high-conversion web/app prospects.',
       to: '/discovery',
     },
     {
-      icon: Globe,
-      title: 'Email, WhatsApp & Telegram Radar',
-      desc: 'Multi-source crawler extracts verified emails, phone numbers, WhatsApp links/numbers, Telegram handles, and socials.',
-      to: '/leads',
+      icon: ShieldCheck,
+      title: 'Auto, Scheduled & Manual Approval Center',
+      desc: 'General internal actions auto-approve while Outreach, Social Posts, and Video Generation enforce schedule/manual review with SHA-256 content-hash binding.',
+      to: '/growth-department',
     },
     {
-      icon: MailOpen,
-      title: '3-Week Auto Follow-Up & Human Manual',
-      desc: 'Tracks email opens, sends 7-day reminders up to 3 weeks, moves replies to Human Manual, and queues cold leads for removal.',
+      icon: Clock,
+      title: 'Celery Beat UTC Auto-Dispatcher & 3-Week Follow-Up',
+      desc: 'Row-locked idempotent background execution for scheduled approvals, plus 1x1 open tracking, 7-day reminders up to 3 weeks, and Human Manual handoff.',
       to: '/email-tracker',
     },
     {
       icon: Bot,
-      title: 'Gemini 4 & Multimodal Studio',
-      desc: 'Powered by Gemini 4 Hydrogen/Neon/Carbon, OpenRouter, Gemini 2.5 Flash Image, 3.1 Flash TTS audio, and Veo video.',
+      title: 'Gemini 4, OpenRouter & Multimodal Studio',
+      desc: 'Powered by Gemini 4 Hydrogen/Neon/Carbon, OpenRouter, Gemini Image, 3.1 Flash TTS audio, and Veo video with Appendix A prompt variable validation.',
       to: '/storage',
     },
     {
-      icon: Webhook,
-      title: 'Real-Time HMAC Webhooks',
-      desc: 'Subscribe external CRMs to lead.discovered, email.opened, and email.replied events with SHA-256 verification.',
-      to: '/webhooks',
-    },
-    {
-      icon: Code2,
-      title: 'Python, JS & PHP SDKs',
-      desc: 'Zero-dependency official SDKs for ingesting leads, running AI qualification, and dispatching tracked outreach.',
+      icon: Lock,
+      title: '5-Role RBAC, Suppression & HMAC Webhooks',
+      desc: 'Admin, Management Viewer, Reviewer, Sales Owner, and Developer roles, SHA-256 opt-out suppression, plus Python/JS/PHP SDKs and signed webhooks.',
       to: '/docs',
     },
   ];
 
-  const steps = [
+  const faqs = [
     {
-      num: '01',
-      title: 'Discover & Deduplicate',
-      desc: 'Target any niche & city (General or Without-Website mode). Duplicate businesses are automatically skipped before enrichment.',
-      icon: Search,
+      q: 'How does MindManthan prevent AI agents from inventing lead facts or sending unapproved emails?',
+      a: 'Every agent (AG-01 to AG-15) runs inside a shared system envelope with server-side T01–T15 tool allowlists. External webpages are isolated as untrusted data, unknown fields score 0, and outbound email/social/video actions require a valid, non-expired approval token bound to the exact content SHA-256 hash.',
     },
     {
-      num: '02',
-      title: 'Track, Follow Up & Hand Off',
-      desc: 'Outbound emails embed 1x1 open tracking. Unreplied leads get 7-day reminders for 3 weeks; replies jump to Human Manual.',
-      icon: UserCheck,
+      q: 'What is the difference between AI Hot Candidate and Sales-Qualified Hot?',
+      a: 'An AI Hot Candidate is a lead that scores 80–100 on deterministic criteria and passes all G1–G6 mandatory gates. Sales-Qualified Hot is a separate state set only after a human reviewer or Sales Owner confirms business need, fit, timing, decision path, and lawful contact route.',
     },
     {
-      num: '03',
-      title: 'Integrate via SDK & Webhooks',
-      desc: 'Connect your own PHP, Node.js, or Python apps with HMAC-SHA256 signed webhooks and real-time REST endpoints.',
-      icon: Terminal,
+      q: 'Which MindManthan services are supported out of the box?',
+      a: 'The Growth Department is pre-configured with 6 active MindManthan product families: HRMS, ERP, Website Development, Mobile App Development, Custom Software / Automation, and Digital Marketing / SEO—each with its own versioned ICP and approved value propositions.',
+    },
+    {
+      q: 'Can external CRMs and apps integrate via APIs, Webhooks, and SDKs?',
+      a: 'Yes. The platform exposes JWT-authenticated REST APIs (/api/v1/growth/*, /api/v1/leads, /api/v1/auth/*), HMAC-SHA256 signed webhooks for lead.discovered, email.opened, and email.replied, and official Python, JavaScript, and PHP SDK examples.',
     },
   ];
 
   return (
-    <div className="min-h-screen bg-[#070A12] text-slate-100 flex flex-col relative overflow-x-hidden">
-      {/* Subtle Ambient Glow */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[420px] rounded-full bg-indigo-600/15 blur-[130px]" />
-        <div className="absolute top-1/3 -right-40 w-[500px] h-[400px] rounded-full bg-cyan-500/10 blur-[120px]" />
-      </div>
-
-      {/* Standalone Sticky Glass Navbar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070A12]/85 backdrop-blur-xl">
+    <div className="min-h-screen bg-white text-[#171525] flex flex-col">
+      {/* Sticky Crisp White Navbar */}
+      <header className="sticky top-0 z-40 border-b border-[#E8E4F3] bg-white/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25">
-              <Bot className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-white tracking-tight text-sm leading-none">
-                AI Sales &amp; CRM OS
-              </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">MINDMANTHAN Platform</div>
-            </div>
+          <Link to="/" className="flex items-center gap-3">
+            <img
+              src="https://mindmanthansoftwaresolutions.com/images/mindmanthan-logo.svg"
+              alt="MindManthan Software Solutions"
+              className="h-7 w-auto object-contain"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+            <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-[#ECE8FF] text-[#6904F2] text-[10px] font-extrabold uppercase tracking-wider">
+              AI Growth Dept
+            </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-400">
-            <a href="#features" className="hover:text-white transition">Features</a>
-            <a href="#workflow" className="hover:text-white transition">How It Works</a>
-            <Link to="/docs" className="hover:text-white transition">SDK &amp; Webhooks</Link>
-            <Link to="/settings" className="hover:text-white transition">API Settings</Link>
+          <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#6B6B78]">
+            <a href="#products" className="hover:text-[#171525] transition">6 Product Families</a>
+            <a href="#agents" className="hover:text-[#171525] transition">15 AI Agents</a>
+            <a href="#features" className="hover:text-[#171525] transition">Capabilities</a>
+            <a href="#faq" className="hover:text-[#171525] transition">FAQ</a>
+            <Link to="/docs" className="hover:text-[#6904F2] transition">SDK &amp; API Docs</Link>
           </nav>
 
           <div className="flex items-center gap-2.5">
             <Link
-              to="/docs"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white bg-slate-900/80 border border-slate-800 rounded-xl transition"
+              to="/growth-department"
+              className="px-3.5 py-2 rounded-xl border border-[#E8E4F3] bg-[#F7F5FF] hover:bg-[#ECE8FF] text-xs font-bold text-[#6904F2] transition"
             >
-              <Code2 className="w-3.5 h-3.5 text-indigo-400" /> Docs
+              Growth Dept
             </Link>
             <Link
               to="/panel"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-500/25 transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#7057D9] to-[#2F5BFF] text-white text-xs font-bold shadow-sm hover:opacity-95 transition"
             >
-              <LayoutDashboard className="w-4 h-4" />
-              Dashboard
-              <ArrowRight className="w-3.5 h-3.5" />
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Dashboard</span>
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 py-12 space-y-20">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0E1424]/95 via-[#111A2E]/95 to-[#0A0F1C]/95 border border-slate-800/90 p-8 md:p-14 shadow-2xl">
-          <div className="max-w-3xl space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" /> Gemini 4 Hydrogen • Native Celery Outreach • Zero n8n
+      <main className="flex-1">
+        {/* Hero Section (White + Soft Lavender Gradient Card Accent) */}
+        <section className="bg-gradient-to-b from-[#F7F5FF] via-white to-white border-b border-[#E8E4F3]">
+          <div className="max-w-6xl mx-auto px-6 py-16 md:py-22 text-center space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECE8FF] border border-[#DBD3FF] text-[#6904F2] text-xs font-bold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>MindManthan Software Solutions &bull; AI Business Growth Department v1.0</span>
             </div>
 
-            <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight leading-[1.12] bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
-              Autonomous Lead Discovery, Outreach &amp; CRM — All in One OS
+            <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-[#0B0B0F] leading-[1.1] max-w-4xl mx-auto">
+              Autonomous B2B Lead Discovery,{' '}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#6904F2] to-[#2F5BFF]">
+                15 Specialist AI Agents
+              </span>{' '}
+              &amp; Approval-Gated Growth
             </h1>
 
-            <p className="text-sm md:text-base text-slate-400 leading-relaxed max-w-2xl">
-              Discover businesses with or without websites, extract verified Email, WhatsApp &amp; Telegram contacts, automate 3-week follow-up reminders, take over replies in Human Manual, and integrate anywhere via Webhooks &amp; SDKs.
+            <p className="text-base sm:text-lg text-[#6B6B78] max-w-3xl mx-auto leading-relaxed">
+              Centralized AI growth engine for MindManthan&apos;s 6 core product families—HRMS, ERP, Website Development,
+              Mobile Apps, Custom Automation, and Digital Marketing &amp; SEO. Built with deterministic 100-point scoring,
+              G1–G6 qualification gates, Celery Beat scheduled dispatch, and 5-role RBAC security.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
-                to="/panel"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-500/30 transition"
+                to="/growth-department"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#7057D9] to-[#2F5BFF] text-white text-sm font-bold shadow-md hover:opacity-95 transition"
               >
-                Open Dashboard Panel <ArrowRight className="w-4 h-4" />
+                <span>Launch Growth Department</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/discovery"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#0B0F19] hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl transition"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-[#F7F5FF] border border-[#E8E4F3] text-[#171525] text-sm font-bold transition"
               >
-                <Zap className="w-4 h-4 text-amber-400" /> Launch Discovery Scan
+                <Search className="w-4 h-4 text-[#7057D9]" />
+                <span>Start 2,000-Lead Radar</span>
               </Link>
               <Link
                 to="/docs"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#0B0F19] hover:bg-slate-800 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded-xl transition"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#F7F5FF] hover:bg-[#ECE8FF] border border-[#E8E4F3] text-[#6904F2] text-sm font-bold transition"
               >
-                <Code2 className="w-4 h-4" /> SDK &amp; Webhook Docs
+                <Code2 className="w-4 h-4" />
+                <span>API &amp; SDK Docs</span>
               </Link>
             </div>
-          </div>
 
-          {/* Live Telemetry Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-10 pt-8 border-t border-slate-800/80">
-            <div className="bg-[#0B0F19]/60 border border-slate-800/80 rounded-xl p-4">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Discovered Leads</div>
-              <div className="text-2xl font-bold text-white tabular-nums mt-1">{stats?.total_leads ?? 0}</div>
-            </div>
-            <div className="bg-[#0B0F19]/60 border border-slate-800/80 rounded-xl p-4">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Verified Emails</div>
-              <div className="text-2xl font-bold text-indigo-400 tabular-nums mt-1">{stats?.emails_found ?? 0}</div>
-            </div>
-            <div className="bg-[#0B0F19]/60 border border-slate-800/80 rounded-xl p-4">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Phone Contacts</div>
-              <div className="text-2xl font-bold text-emerald-400 tabular-nums mt-1">{stats?.phones_found ?? 0}</div>
-            </div>
-            <div className="bg-[#0B0F19]/60 border border-slate-800/80 rounded-xl p-4">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Webhook Security</div>
-              <div className="text-sm font-bold text-slate-200 flex items-center gap-1.5 mt-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" /> HMAC-SHA256 Signed
-              </div>
+            {/* Live Platform Stats Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto pt-8">
+              {[
+                { label: 'Discovered Leads', value: stats?.total_leads ?? '370+' },
+                { label: 'Specialist AI Agents', value: '15 (AG-01–AG-15)' },
+                { label: 'Active Product ICPs', value: '6 Families' },
+                { label: 'RBAC & Gate Control', value: '5 Roles • G1–G6' },
+              ].map((s) => (
+                <div key={s.label} className="bg-white border border-[#E8E4F3] rounded-2xl p-4 shadow-sm">
+                  <div className="text-xl font-extrabold text-[#171525]">{s.value}</div>
+                  <div className="text-[11px] font-semibold text-[#6B6B78] mt-0.5">{s.label}</div>
+                </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* How It Works */}
-        <section id="workflow" className="space-y-6">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <div className="text-xs font-bold uppercase tracking-widest text-indigo-400">How It Works</div>
-            <h2 className="text-2xl md:text-3xl font-bold text-white">From Raw Map Listing to Closed Deal</h2>
-            <p className="text-xs md:text-sm text-slate-400">
-              Every stage is automated, deduplicated, and transparent — with full human control whenever a prospect replies.
+        {/* 6 Active MindManthan Product Families */}
+        <section id="products" className="max-w-6xl mx-auto px-6 py-16">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6904F2] mb-2">
+              Project-Agnostic Architecture
+            </div>
+            <h2 className="font-display text-3xl font-extrabold text-[#171525]">
+              6 Active MindManthan Product &amp; Service Portfolios
+            </h2>
+            <p className="text-sm text-[#6B6B78] mt-2">
+              Each product line runs with its own versioned ICP, verified buying signals, approved value propositions, and isolated pipeline analytics.
             </p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {steps.map((s) => {
-              const Icon = s.icon;
-              return (
-                <div key={s.num} className="bg-[#0E1424] border border-slate-800 rounded-2xl p-6 space-y-3 relative">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 rounded-lg">
-                      STEP {s.num}
-                    </span>
-                    <Icon className="w-5 h-5 text-slate-400" />
-                  </div>
-                  <h3 className="text-base font-bold text-white">{s.title}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{s.desc}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {productFamilies.map((p) => (
+              <article key={p.code} className="bg-white border border-[#E8E4F3] hover:border-[#7057D9] rounded-2xl p-5 shadow-sm transition">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#ECE8FF] text-[#6904F2] text-[10px] font-extrabold">
+                    {p.code}
+                  </span>
+                  <Briefcase className="w-4 h-4 text-[#7057D9]" />
                 </div>
-              );
-            })}
+                <h3 className="text-base font-bold text-[#171525]">{p.name}</h3>
+                <p className="text-xs text-[#6B6B78] mt-1">
+                  <strong className="text-[#171525]">Target:</strong> {p.audience}
+                </p>
+                <p className="text-xs text-[#6B6B78] mt-1.5">
+                  <strong className="text-[#171525]">Verified Signals:</strong> {p.signals}
+                </p>
+              </article>
+            ))}
           </div>
         </section>
 
-        {/* Feature Grid */}
-        <section id="features" className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-emerald-400">Platform Capabilities</div>
-              <h2 className="text-2xl md:text-3xl font-bold text-white mt-1">Everything Your Growth Team Needs</h2>
+        {/* 15 Specialist AI Agents Section */}
+        <section id="agents" className="bg-[#F7F5FF] border-y border-[#E8E4F3] py-16">
+          <div className="max-w-6xl mx-auto px-6">
+            <div className="text-center max-w-2xl mx-auto mb-10">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#2F5BFF] mb-2">
+                Bounded Orchestration &amp; Tool Allowlists (T01–T15)
+              </div>
+              <h2 className="font-display text-3xl font-extrabold text-[#171525]">
+                15 Specialized AI Growth Agents (AG-01 to AG-15)
+              </h2>
+              <p className="text-sm text-[#6B6B78] mt-2">
+                Every agent operates under a shared system envelope, Appendix A dynamic prompt variables, and strict server-side tool permissions.
+              </p>
             </div>
-            <Link to="/panel" className="text-xs font-semibold text-indigo-400 hover:underline inline-flex items-center gap-1">
-              Explore Full Panel <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {agentTeams.map((t) => (
+                <article key={t.group} className="bg-white border border-[#E8E4F3] rounded-2xl p-6 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#6904F2]">
+                    <Layers className="w-4 h-4" /> {t.group}
+                  </div>
+                  <h3 className="text-sm font-bold text-[#171525] mt-2">{t.agents}</h3>
+                  <p className="text-xs text-[#6B6B78] mt-1.5 leading-relaxed">{t.role}</p>
+                </article>
+              ))}
+            </div>
           </div>
+        </section>
 
+        {/* Core Platform Capabilities */}
+        <section id="features" className="max-w-6xl mx-auto px-6 py-16">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6904F2] mb-2">
+              Enterprise Architecture
+            </div>
+            <h2 className="font-display text-3xl font-extrabold text-[#171525]">
+              Built for Evidence-Backed B2B Pipeline &amp; Safe Automation
+            </h2>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {features.map((f) => {
               const Icon = f.icon;
@@ -244,89 +316,67 @@ const LandingPage: React.FC = () => {
                 <Link
                   key={f.title}
                   to={f.to}
-                  className="bg-[#0E1424] border border-slate-800 hover:border-indigo-500/50 rounded-2xl p-6 space-y-3 transition-all group hover:-translate-y-0.5"
+                  className="bg-white border border-[#E8E4F3] hover:border-[#7057D9] rounded-2xl p-6 shadow-sm transition group"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition">
+                  <div className="w-10 h-10 rounded-xl bg-[#ECE8FF] text-[#6904F2] flex items-center justify-center mb-4">
                     <Icon className="w-5 h-5" />
                   </div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-indigo-300 transition">
+                  <h3 className="text-base font-bold text-[#171525] group-hover:text-[#6904F2] transition">
                     {f.title}
                   </h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{f.desc}</p>
+                  <p className="text-xs text-[#6B6B78] mt-2 leading-relaxed">{f.desc}</p>
                 </Link>
               );
             })}
           </div>
         </section>
 
-        {/* Bottom CTA */}
-        <section className="rounded-3xl bg-gradient-to-r from-indigo-950/70 via-[#131B2E] to-slate-900 border border-indigo-500/30 p-8 md:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl">
-            <h2 className="text-xl md:text-2xl font-bold text-white">Ready to launch your next campaign?</h2>
-            <p className="text-xs md:text-sm text-slate-300">
-              Jump straight into the Command Center Panel to scrape leads, configure API keys, or test Webhooks &amp; SDKs.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to="/panel"
-              className="inline-flex items-center gap-2 px-5 py-3 bg-white text-slate-950 hover:bg-slate-200 text-xs font-extrabold rounded-xl transition"
-            >
-              <LayoutDashboard className="w-4 h-4" /> Go to Dashboard
-            </Link>
-            <Link
-              to="/docs"
-              className="inline-flex items-center gap-2 px-5 py-3 bg-indigo-600/30 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-400/30 text-xs font-bold rounded-xl transition"
-            >
-              Read API Docs
-            </Link>
+        {/* SEO FAQ Section */}
+        <section id="faq" className="bg-[#F7F5FF] border-t border-[#E8E4F3] py-16">
+          <div className="max-w-4xl mx-auto px-6 space-y-6">
+            <div className="text-center">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6904F2] mb-2">
+                Frequently Asked Questions
+              </div>
+              <h2 className="font-display text-3xl font-extrabold text-[#171525]">
+                Architecture, Governance &amp; Integration FAQ
+              </h2>
+            </div>
+            <div className="space-y-4">
+              {faqs.map((item) => (
+                <article key={item.q} className="bg-white border border-[#E8E4F3] rounded-2xl p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-[#171525] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#16865C] shrink-0" />
+                    {item.q}
+                  </h3>
+                  <p className="text-xs text-[#6B6B78] mt-2 leading-relaxed pl-6">{item.a}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
       </main>
 
-      {/* Full Multi-Column Footer */}
-      <footer className="relative z-10 border-t border-slate-800/80 bg-[#070A12] mt-12">
-        <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
-          <div className="md:col-span-2 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
-                <Layers className="w-4 h-4" />
-              </div>
-              <span className="font-bold text-white text-sm">AI Sales &amp; CRM OS</span>
-            </div>
-            <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-              MINDMANTHAN SOFTWARE SOLUTIONS — Believe Achieve Become. End-to-end B2B lead discovery, multi-source contact enrichment, 3-week automated follow-ups, and CRM orchestration.
-            </p>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-              <CheckCircle2 className="w-3.5 h-3.5" /> All Systems Operational
-            </div>
+      {/* Clean White Enterprise Footer */}
+      <footer className="border-t border-[#E8E4F3] bg-white py-10">
+        <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#6B6B78]">
+          <div className="flex items-center gap-3">
+            <img
+              src="https://mindmanthansoftwaresolutions.com/images/mindmanthan-logo.svg"
+              alt="MindManthan Software Solutions"
+              className="h-6 w-auto object-contain"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+            <span>&copy; 2026 MindManthan Software Solutions. AI Business Growth Department.</span>
           </div>
-
-          <div className="space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">Platform</div>
-            <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/panel" className="hover:text-white transition">Dashboard Panel</Link></li>
-              <li><Link to="/discovery" className="hover:text-white transition">Lead Discovery</Link></li>
-              <li><Link to="/email-tracker" className="hover:text-white transition">Email Tracker &amp; Manual</Link></li>
-              <li><Link to="/storage" className="hover:text-white transition">AI Multimodal Studio</Link></li>
-            </ul>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">Developers</div>
-            <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/docs" className="hover:text-white transition">SDK &amp; Webhook Docs</Link></li>
-              <li><Link to="/webhooks" className="hover:text-white transition">Webhook Subscriptions</Link></li>
-              <li><Link to="/settings" className="hover:text-white transition">API Keys &amp; Settings</Link></li>
-              <li><Link to="/monitoring" className="hover:text-white transition">Infrastructure Monitor</Link></li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="border-t border-slate-800/70">
-          <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span>© {new Date().getFullYear()} MINDMANTHAN SOFTWARE SOLUTIONS. All rights reserved.</span>
-            <span>Built with FastAPI, Celery, PostgreSQL, Gemini 4 &amp; React</span>
+          <div className="flex flex-wrap items-center gap-5 font-semibold">
+            <Link to="/growth-department" className="hover:text-[#6904F2]">Growth Dept</Link>
+            <Link to="/panel" className="hover:text-[#6904F2]">Dashboard</Link>
+            <Link to="/discovery" className="hover:text-[#6904F2]">Lead Discovery</Link>
+            <Link to="/leads" className="hover:text-[#6904F2]">Lead Inbox</Link>
+            <Link to="/docs" className="hover:text-[#6904F2]">API &amp; SDK Docs</Link>
           </div>
         </div>
       </footer>

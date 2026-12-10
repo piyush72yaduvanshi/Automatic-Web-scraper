@@ -92,3 +92,4 @@ Thumbs.db
 
 # 10. External Cloned Repositories
 external_repos/
+rbac_credentials.json

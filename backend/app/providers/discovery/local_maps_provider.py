@@ -50,7 +50,7 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
             with httpx.Client(timeout=2.0) as client:
                 res = client.get(f"{self.base_url}/api/v1/jobs", headers=self._get_headers())
                 engine_header = res.headers.get("X-Engine", "")
-                return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401))
+                return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401, 403))
         except Exception:
             return False
 
@@ -60,7 +60,7 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
             async with httpx.AsyncClient(timeout=2.0) as client:
                 res = await client.get(f"{self.base_url}/api/v1/jobs", headers=self._get_headers())
                 engine_header = res.headers.get("X-Engine", "")
-                return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401))
+                return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401, 403))
         except Exception:
             return False
 
