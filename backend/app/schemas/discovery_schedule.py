@@ -39,7 +39,7 @@ class DiscoveryScheduleBase(BaseModel):
     schedule_type: ScheduleType = Field(default=ScheduleType.DAILY)
     cron_expression: Optional[str] = Field(None, max_length=100)
     interval_hours: Optional[int] = Field(None, ge=1, le=168)  # Max 1 week
-    max_leads_per_run: int = Field(default=50, ge=1, le=1000)
+    max_leads_per_run: int = Field(default=50, ge=1, le=2000)
 
 
 class DiscoveryScheduleCreate(DiscoveryScheduleBase):
@@ -55,7 +55,7 @@ class DiscoveryScheduleUpdate(BaseModel):
     schedule_type: Optional[ScheduleType] = None
     cron_expression: Optional[str] = Field(None, max_length=100)
     interval_hours: Optional[int] = Field(None, ge=1, le=168)
-    max_leads_per_run: Optional[int] = Field(None, ge=1, le=1000)
+    max_leads_per_run: Optional[int] = Field(None, ge=1, le=2000)
 
 
 class DiscoveryScheduleResponse(DiscoveryScheduleBase):

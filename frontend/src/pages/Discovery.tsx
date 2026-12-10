@@ -333,7 +333,7 @@ const Discovery = () => {
               <input
                 type="number"
                 min="1"
-                max="500"
+                max="2000"
                 value={formData.limit}
                 onChange={(e) => setFormData({ ...formData, limit: Number(e.target.value) })}
                 className="w-full px-3.5 py-2.5 bg-[#131B2E] border border-slate-700 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-white shadow-sm"

@@ -211,7 +211,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_DEFAULT: str = "60/minute"
 
     # Job Configuration
-    MAX_RESULTS_PER_JOB: int = 500
+    MAX_RESULTS_PER_JOB: int = 2000
     DEFAULT_SEARCH_RADIUS_KM: int = 10
     JOB_TIMEOUT_SECONDS: int = 3600
 

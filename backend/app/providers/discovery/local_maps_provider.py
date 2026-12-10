@@ -200,8 +200,13 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
                 from urllib.parse import unquote
                 website = unquote(match.group(1))
 
-        # Direct phone
-        phone = raw_data.get("phone")
+        # Direct phone (check common scraper field aliases)
+        phone = (
+            raw_data.get("phone")
+            or raw_data.get("phone_number")
+            or raw_data.get("formatted_phone_number")
+            or raw_data.get("international_phone_number")
+        )
 
         # Parse emails collected during the website pass
         raw_emails = raw_data.get("emails") or []

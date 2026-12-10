@@ -102,7 +102,7 @@ async def stream_discovery_scan(
     request: Request,
     query: str = Query(..., min_length=1, description="Business category or keyword"),
     location: str = Query(..., min_length=1, description="City, state, country"),
-    limit: int = Query(10, ge=1, le=500, description="Max businesses to scan"),
+    limit: int = Query(10, ge=1, le=2000, description="Max businesses to scan"),
     provider: str = Query("serpapi", description="Discovery provider: serpapi, apify, or multi"),
     ai_key: Optional[str] = Query(None, description="Optional Gemini or OpenRouter key"),
     without_website_only: bool = Query(False, description="Only scrape businesses without a real website"),

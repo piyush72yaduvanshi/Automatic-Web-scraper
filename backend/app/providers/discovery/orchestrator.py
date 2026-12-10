@@ -54,7 +54,11 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
             "Mumbai, India", "Delhi NCR, India", "Bangalore, India", "Hyderabad, India",
             "Pune, India", "Chennai, India", "Kolkata, India", "Ahmedabad, India",
             "Jaipur, India", "Chandigarh, India", "Surat, India", "Lucknow, India",
-            "Kochi, India", "Indore, India", "Nagpur, India",
+            "Kochi, India", "Indore, India", "Nagpur, India", "Coimbatore, India",
+            "Vadodara, India", "Visakhapatnam, India", "Bhopal, India", "Patna, India",
+            "Bhubaneswar, India", "Ludhiana, India", "Nashik, India", "Rajkot, India",
+            "Madurai, India", "Vijayawada, India", "Guwahati, India", "Thiruvananthapuram, India",
+            "Noida, India", "Gurugram, India",
         ],
         "usa": [
             "New York, USA", "Los Angeles, USA", "Chicago, USA", "Houston, USA",
@@ -134,30 +138,50 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
         Discover businesses across exact city, state hubs, or country hubs.
         """
         sub_locations = self.expand_locations(location, limit)
+        query_variants = [query]
+        if limit > 60:
+            query_variants.extend([
+                f"best {query}",
+                f"top {query}",
+                f"{query} service",
+                f"{query} company",
+            ])
+
         if len(sub_locations) > 1:
-            per_hub_limit = max(15, min(60, (limit // len(sub_locations)) + 10))
+            per_hub_limit = max(20, min(100, (limit // len(sub_locations)) + 20))
             all_businesses: List[Dict[str, Any]] = []
             job_ids: List[str] = []
+            sem = asyncio.Semaphore(4)
 
-            for sub_loc in sub_locations:
-                try:
-                    sub_res = await self._discover_single_location(
-                        query=query,
-                        location=sub_loc,
-                        radius_km=radius_km,
-                        limit=per_hub_limit,
-                        preferred_provider=preferred_provider,
-                    )
-                    for b in sub_res.get("businesses", []):
-                        if self._matches_requested_country(b, location):
-                            all_businesses.append(b)
-                    if sub_res.get("provider_job_id"):
-                        job_ids.append(str(sub_res["provider_job_id"]))
-                except Exception as e:
-                    print(f"[DiscoveryOrchestrator] Hub '{sub_loc}' notice: {e}")
+            async def _fetch_hub(q_var: str, sub_loc: str):
+                async with sem:
+                    try:
+                        return sub_loc, await self._discover_single_location(
+                            query=q_var,
+                            location=sub_loc,
+                            radius_km=radius_km,
+                            limit=per_hub_limit,
+                            preferred_provider=preferred_provider,
+                        )
+                    except Exception as e:
+                        print(f"[DiscoveryOrchestrator] Hub '{sub_loc}' ({q_var}) notice: {e}")
+                        return sub_loc, {}
 
-                deduped = self._deduplicate_businesses(all_businesses)
-                if len(deduped) >= limit:
+            for q_variant in query_variants:
+                # Run hubs in parallel chunks of 4 so we stop early as soon as `limit` is reached
+                for i in range(0, len(sub_locations), 4):
+                    chunk = sub_locations[i:i + 4]
+                    results = await asyncio.gather(*[_fetch_hub(q_variant, loc) for loc in chunk])
+                    for _, sub_res in results:
+                        for b in sub_res.get("businesses", []):
+                            if self._matches_requested_country(b, location):
+                                all_businesses.append(b)
+                        if sub_res.get("provider_job_id"):
+                            job_ids.append(str(sub_res["provider_job_id"]))
+
+                    if len(self._deduplicate_businesses(all_businesses)) >= limit:
+                        break
+                if len(self._deduplicate_businesses(all_businesses)) >= limit:
                     break
 
             final_list = self._deduplicate_businesses(all_businesses)[:limit]
@@ -168,11 +192,25 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
                 "hubs_searched": sub_locations,
             }
 
-        res = await self._discover_single_location(query, location, radius_km, limit, preferred_provider)
-        filtered = [b for b in res.get("businesses", []) if self._matches_requested_country(b, location)]
-        res["businesses"] = filtered
-        res["total_found"] = len(filtered)
-        return res
+        # Single-city / specific location: expand with query variants if limit > 60
+        all_single: List[Dict[str, Any]] = []
+        single_job_ids: List[str] = []
+        for q_variant in query_variants:
+            res = await self._discover_single_location(q_variant, location, radius_km, min(limit, 100), preferred_provider)
+            for b in res.get("businesses", []):
+                if self._matches_requested_country(b, location):
+                    all_single.append(b)
+            if res.get("provider_job_id"):
+                single_job_ids.append(str(res["provider_job_id"]))
+            if len(self._deduplicate_businesses(all_single)) >= limit:
+                break
+
+        filtered = self._deduplicate_businesses(all_single)[:limit]
+        return {
+            "businesses": filtered,
+            "provider_job_id": ",".join(single_job_ids[:5]) or "single_loc_job",
+            "total_found": len(filtered),
+        }
 
     async def _discover_single_location(
         self,

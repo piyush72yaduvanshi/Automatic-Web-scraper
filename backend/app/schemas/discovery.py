@@ -13,7 +13,7 @@ class DiscoveryJobCreate(BaseModel):
     query: str = Field(..., min_length=1, max_length=500, description="Business category or keyword")
     location: str = Field(..., min_length=1, max_length=500, description="City, state, country")
     radius_km: Optional[float] = Field(None, ge=0, le=100, description="Search radius in kilometers")
-    limit: int = Field(default=50, ge=1, le=500, description="Maximum number of results")
+    limit: int = Field(default=50, ge=1, le=2000, description="Maximum number of results")
     
     # Source options
     sources: List[str] = Field(default=["maps"], description="Discovery sources: maps, website")
