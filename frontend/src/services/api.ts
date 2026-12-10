@@ -1,7 +1,5 @@
 import axios from 'axios';
 
-// For Docker/production: API requests go through nginx proxy at /api
-// For development: Use VITE_API_URL or fallback to localhost
 const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 export const api = axios.create({
@@ -12,14 +10,43 @@ export const api = axios.create({
   timeout: 30000,
 });
 
-// Add request interceptor for error handling
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('mm_access_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+let isRefreshing = false;
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response) {
-      console.error('API Error:', error.response.status, error.response.data);
-    } else if (error.request) {
-      console.error('Network Error:', error.message);
+  async (error) => {
+    const original = error.config;
+    if (error.response?.status === 401 && !original?._retry && !String(original?.url || '').includes('/auth/')) {
+      const refresh = localStorage.getItem('mm_refresh_token');
+      if (refresh && !isRefreshing) {
+        isRefreshing = true;
+        original._retry = true;
+        try {
+          const res = await axios.post(`${API_URL}/auth/refresh`, { refresh_token: refresh });
+          const newAccess = res.data?.access_token;
+          if (newAccess) {
+            localStorage.setItem('mm_access_token', newAccess);
+            original.headers.Authorization = `Bearer ${newAccess}`;
+            isRefreshing = false;
+            return api(original);
+          }
+        } catch {
+          localStorage.removeItem('mm_access_token');
+          localStorage.removeItem('mm_refresh_token');
+          window.dispatchEvent(new Event('mm-auth-required'));
+        }
+        isRefreshing = false;
+      } else {
+        window.dispatchEvent(new Event('mm-auth-required'));
+      }
     }
     return Promise.reject(error);
   }

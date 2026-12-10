@@ -43,9 +43,14 @@ import {
   MailOpen,
   ChevronDown,
   Code2,
+  Bell,
+  LogOut,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { LoginScreen } from './LoginModal';
 
 const Layout = () => {
+  const { user, loading: authLoading, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -53,6 +58,21 @@ const Layout = () => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const { data: brandData } = useQuery({
+    queryKey: ['brand-settings'],
+    queryFn: async () => (await api.get('/growth/brand-settings')).data,
+    retry: 1,
+  });
+
+  const { data: notifData } = useQuery({
+    queryKey: ['growth-notifications'],
+    queryFn: async () => (await api.get('/growth/notifications')).data,
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+    retry: 1,
+  });
 
   // Live system health & queue status (replaces static hardcoded badges)
   const { data: healthData } = useQuery({
@@ -204,8 +224,20 @@ const Layout = () => {
     return { group: 'Platform', item: 'Command Center' };
   }, [location.pathname]);
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#F7F5FF] flex items-center justify-center text-sm font-semibold text-[#77738C]">
+        Loading MindManthan Workspace...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
   return (
-    <div className="flex h-screen bg-[#0B0F19] text-slate-100 overflow-hidden font-sans antialiased selection:bg-indigo-500 selection:text-white">
+    <div className="flex h-screen bg-[#F7F5FF] text-[#171525] overflow-hidden font-sans antialiased selection:bg-[#7057D9] selection:text-white">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -216,26 +248,28 @@ const Layout = () => {
 
       {/* Sidebar Navigation Shell */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#0E1322] border-r border-slate-800/80 flex flex-col transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0 shadow-2xl shadow-indigo-950/50' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-[#E8E4F3] flex flex-col transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 px-5 border-b border-slate-800/80 flex items-center justify-between bg-[#0E1322]/90 backdrop-blur-md">
-          <Link to="/" className="flex items-center space-x-3 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform">
-              <Bot className="w-5 h-5 text-white" />
-            </div>
+        <div className="h-16 px-5 border-b border-[#E8E4F3] flex items-center justify-between bg-white">
+          <Link to="/growth-department" className="flex items-center space-x-3 group">
+            <img
+              src={brandData?.logo_data_url || 'https://mindmanthansoftwaresolutions.com/images/mindmanthan-logo.svg'}
+              alt="MindManthan Official Logo"
+              className="h-7 w-auto max-w-[140px] object-contain"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
             <div>
-              <div className="font-bold text-white tracking-tight text-sm flex items-center gap-1.5">
-                <span>AI Sales &amp; CRM</span>
-                <span className="px-1.5 py-0.2 text-[9px] font-extrabold uppercase rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
-                  v2.5
-                </span>
+              <div className="text-[10px] font-extrabold text-[#6904F2] uppercase tracking-wider">
+                Growth Dept
               </div>
-              <div className="text-[10px] text-slate-400 font-medium flex items-center gap-1 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block" />
-                <span>Zero n8n • Native Engine</span>
+              <div className="text-[10px] text-[#6B6B78] font-medium flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#16865C] inline-block" />
+                <span>AI Business Engine</span>
               </div>
             </div>
           </Link>
@@ -256,7 +290,7 @@ const Layout = () => {
               value={navSearch}
               onChange={(e) => setNavSearch(e.target.value)}
               placeholder="Search views, tools, RAG..."
-              className="w-full bg-slate-900/90 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500/80 focus:ring-1 focus:ring-indigo-500/80 transition"
+              className="w-full bg-[#F7F5FF] border border-[#E8E4F3] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#171525] placeholder-[#77738C] focus:outline-none focus:border-[#7057D9] transition"
             />
             {navSearch && (
               <button
@@ -303,14 +337,14 @@ const Layout = () => {
                           onClick={() => setSidebarOpen(false)}
                           className={`group flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                             isActive
-                              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 font-semibold'
-                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                              ? 'bg-[#7057D9] text-white shadow-sm font-semibold'
+                              : 'text-[#77738C] hover:text-[#171525] hover:bg-[#F7F5FF]'
                           }`}
                         >
                           <div className="flex items-center space-x-2.5 min-w-0">
                             <Icon
                               className={`w-4 h-4 shrink-0 transition-colors ${
-                                isActive ? 'text-white' : 'text-slate-400 group-hover:text-indigo-400'
+                                isActive ? 'text-white' : 'text-[#77738C] group-hover:text-[#7057D9]'
                               }`}
                             />
                             <span className="truncate">{item.label}</span>
@@ -336,33 +370,33 @@ const Layout = () => {
           })}
         </div>
 
-        {/* Live System Status Footer (Wired to /health & /email-queue/status) */}
-        <div className="p-3 border-t border-slate-800/80 bg-[#0B0F19]/90">
-          <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg p-2.5 space-y-1.5">
+        {/* Live System Status Footer */}
+        <div className="p-3 border-t border-[#E8E4F3] bg-[#F7F5FF]/70">
+          <div className="bg-white border border-[#E8E4F3] rounded-lg p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">API &amp; PostgreSQL</span>
+              <span className="text-[#77738C]">API &amp; PostgreSQL</span>
               <span
                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                   healthData?.status === 'healthy'
-                    ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
-                    : 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+                    ? 'text-[#16865C] bg-[#16865C]/10 border-[#16865C]/25'
+                    : 'text-[#D69A32] bg-[#D69A32]/10 border-[#D69A32]/25'
                 }`}
               >
                 {healthData?.status === 'healthy' ? 'ONLINE' : 'CHECKING'}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Celery Email Queue</span>
+              <span className="text-[#77738C]">Celery Queue</span>
               <span
                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                   queueData?.status === 'healthy'
-                    ? 'text-indigo-300 bg-indigo-500/10 border-indigo-500/20'
-                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                    ? 'text-[#7057D9] bg-[#F0EDFF] border-[#E8E4F3]'
+                    : 'text-[#77738C] bg-slate-100 border-[#E8E4F3]'
                 }`}
               >
                 {queueData?.status === 'healthy'
                   ? `${queueData?.total_in_flight ?? 0} IN FLIGHT`
-                  : 'OFFLINE'}
+                  : 'READY'}
               </span>
             </div>
           </div>
@@ -370,60 +404,94 @@ const Layout = () => {
       </aside>
 
       {/* Main App Container */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#0B0F19]">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F7F5FF]">
         {/* Top Navbar */}
-        <header className="h-16 border-b border-slate-800/80 bg-[#0E1322]/80 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
+        <header className="h-16 border-b border-[#E8E4F3] bg-white/95 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
           <div className="flex items-center space-x-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
+              className="lg:hidden p-2 text-[#77738C] hover:text-[#171525] rounded-lg hover:bg-[#F7F5FF] transition"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center space-x-2 text-xs">
-              <span className="text-slate-500 flex items-center gap-1">
+              <span className="text-[#77738C] flex items-center gap-1">
                 <Layers className="w-3.5 h-3.5" />
                 {currentSection.group}
               </span>
-              <span className="text-slate-600">/</span>
-              <span className="font-semibold text-slate-200">{currentSection.item}</span>
+              <span className="text-[#E8E4F3]">/</span>
+              <span className="font-bold text-[#171525]">{currentSection.item}</span>
             </div>
           </div>
 
           {/* Quick Header Actions */}
-          <div className="flex items-center space-x-2.5">
+          <div className="flex items-center space-x-2.5 relative">
             <button
               onClick={() => setCommandPaletteOpen(true)}
-              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 transition"
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F7F5FF] border border-[#E8E4F3] text-xs text-[#77738C] hover:border-[#7057D9] hover:text-[#171525] transition"
               title="Open Global Command Palette (Ctrl + K)"
             >
-              <Search className="w-3.5 h-3.5 text-slate-500" />
+              <Search className="w-3.5 h-3.5 text-[#77738C]" />
               <span>Quick Jump...</span>
-              <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-800 rounded text-slate-400 border border-slate-700 font-mono">
+              <kbd className="px-1.5 py-0.5 text-[10px] bg-white rounded text-[#77738C] border border-[#E8E4F3] font-mono">
                 Ctrl K
               </kbd>
             </button>
-            <Link
-              to="/monitoring"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-full border border-emerald-500/20 transition-all"
+
+            <button
+              onClick={() => setNotifOpen((v) => !v)}
+              className="relative p-2 rounded-lg bg-[#F7F5FF] border border-[#E8E4F3] text-[#77738C] hover:text-[#7057D9] transition"
+              title="Notifications"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${healthData?.status === 'healthy' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span className="hidden sm:inline font-semibold">
-                {healthData?.status === 'healthy' ? 'Systems Live' : 'Connecting...'}
+              <Bell className="w-4 h-4" />
+              {(notifData?.count || 0) > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D84F5B] text-white text-[9px] font-bold flex items-center justify-center">
+                  {notifData.count}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 top-12 w-72 bg-white border border-[#E8E4F3] rounded-xl shadow-lg p-3 z-50 space-y-2">
+                <div className="text-xs font-bold text-[#171525]">Notifications</div>
+                {(notifData?.items || []).length === 0 ? (
+                  <div className="text-[11px] text-[#77738C]">All systems clear.</div>
+                ) : (
+                  (notifData?.items || []).map((n: any) => (
+                    <button
+                      key={n.id}
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate('/growth-department');
+                      }}
+                      className="w-full text-left p-2 rounded-lg bg-[#F7F5FF] hover:bg-[#F0EDFF] text-[11px] font-medium text-[#171525]"
+                    >
+                      {n.title}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#F0EDFF] border border-[#E8E4F3]">
+              <span className="text-[11px] font-bold text-[#171525]">{user.name}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#7057D9] text-white text-[9px] font-bold uppercase">
+                {user.role}
               </span>
-            </Link>
-            <Link
-              to="/discovery"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm shadow-indigo-500/25 transition-all"
+            </div>
+
+            <button
+              onClick={() => logout()}
+              className="p-2 rounded-lg bg-[#F7F5FF] border border-[#E8E4F3] text-[#77738C] hover:text-[#D84F5B] transition"
+              title="Sign Out"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span>New Scan</span>
-            </Link>
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </header>
 
         {/* Page Content Body */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-[#0B0F19] text-slate-100">
+        <main className="mm-workspace flex-1 overflow-y-auto p-6 md:p-8 bg-[#F7F5FF] text-[#171525]">
           <Outlet />
         </main>
       </div>

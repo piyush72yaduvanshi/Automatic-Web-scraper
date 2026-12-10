@@ -118,6 +118,7 @@ from app.models.webhook import (
     WebhookDelivery,
 )
 
+from app.models.rbac import RBACRole, RBACUser, RevokedToken
 from app.models.growth_department import (
     GrowthProject,
     ProjectValueProp,
@@ -218,4 +219,7 @@ __all__ = [
     "GrowthSuppressionEntry",
     "GrowthAuditEvent",
     "GrowthPolicyConfig",
+    "RBACRole",
+    "RBACUser",
+    "RevokedToken",
 ]

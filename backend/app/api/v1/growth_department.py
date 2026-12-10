@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
+from app.core.auth import get_current_user, require_permission
 from app.core.database import get_db
+from app.models.rbac import RBACUser
 from app.models.business_lead import BusinessLead
 from app.models.growth_department import (
     GrowthProject,
@@ -32,7 +34,15 @@ from app.services.growth_department_service import (
     GrowthDepartmentService,
     TOOLS_CATALOG,
     _sha256,
+    log_audit,
 )
+from app.services.prompt_renderer import (
+    APPENDIX_A_VARIABLES,
+    create_and_activate_prompt_version,
+    render_agent_prompt,
+    rollback_prompt_version,
+)
+from app.workers.growth_tasks import dispatch_due_approvals, get_scheduler_status
 
 router = APIRouter(prefix="/growth", tags=["MindManthan Growth Department"])
 
@@ -120,7 +130,7 @@ class ResearchRunReq(BaseModel):
 
 
 @router.get("/projects")
-def list_projects(db: Session = Depends(get_db)):
+def list_projects(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("projects:read"))):
     GrowthDepartmentService.seed_defaults(db)
     projects = db.query(GrowthProject).order_by(GrowthProject.code).all()
     out = []
@@ -146,7 +156,7 @@ def list_projects(db: Session = Depends(get_db)):
 
 
 @router.post("/projects")
-def create_project(payload: ProjectCreateReq, db: Session = Depends(get_db)):
+def create_project(payload: ProjectCreateReq, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("*"))):
     if "hiremind" in payload.name.lower() or "job portal" in payload.name.lower():
         raise HTTPException(status_code=400, detail="Job Portal / HireMind is excluded by policy.")
     proj = GrowthProject(
@@ -166,7 +176,7 @@ def create_project(payload: ProjectCreateReq, db: Session = Depends(get_db)):
 
 
 @router.get("/agents")
-def list_agents(db: Session = Depends(get_db)):
+def list_agents(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("agents:read"))):
     GrowthDepartmentService.seed_defaults(db)
     agents = db.query(GrowthAgent).order_by(GrowthAgent.agent_code).all()
     items = []
@@ -192,12 +202,12 @@ def list_agents(db: Session = Depends(get_db)):
 
 
 @router.get("/tools")
-def list_tools():
+def list_tools(_: RBACUser = Depends(get_current_user)):
     return {"items": [{"tool_id": k, **v} for k, v in TOOLS_CATALOG.items()]}
 
 
 @router.post("/agent-tasks")
-async def create_agent_task(payload: AgentTaskCreateReq, db: Session = Depends(get_db)):
+async def create_agent_task(payload: AgentTaskCreateReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("agents:run"))):
     try:
         return await GrowthDepartmentService.execute_agent_task(
             db,
@@ -206,6 +216,7 @@ async def create_agent_task(payload: AgentTaskCreateReq, db: Session = Depends(g
             project_id=payload.project_id,
             requested_tools=payload.requested_tools,
             untrusted_context=payload.untrusted_context,
+            created_by=user.email,
         )
     except PermissionError as pe:
         raise HTTPException(status_code=403, detail=str(pe))
@@ -214,7 +225,7 @@ async def create_agent_task(payload: AgentTaskCreateReq, db: Session = Depends(g
 
 
 @router.get("/agent-tasks")
-def list_agent_tasks(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db)):
+def list_agent_tasks(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("agents:read"))):
     tasks = db.query(AgentTask).order_by(desc(AgentTask.created_at)).limit(limit).all()
     agents_by_id = {a.id: a.agent_code for a in db.query(GrowthAgent).all()}
     return {
@@ -235,7 +246,7 @@ def list_agent_tasks(limit: int = Query(50, ge=1, le=200), db: Session = Depends
 
 
 @router.post("/research-runs")
-async def create_research_run(payload: ResearchRunReq, db: Session = Depends(get_db)):
+async def create_research_run(payload: ResearchRunReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("agents:run"))):
     proj = db.query(GrowthProject).filter(GrowthProject.id == payload.project_id).first()
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -244,12 +255,13 @@ async def create_research_run(payload: ResearchRunReq, db: Session = Depends(get
         agent_code="AG-01",
         objective=f"Orchestrate bounded research run for {proj.name} in {payload.geography} (target {payload.quantity} leads, query='{payload.query or proj.name}')",
         project_id=proj.id,
+        created_by=user.email,
     )
     return res
 
 
 @router.post("/leads/{lead_id}/evidence")
-def add_lead_evidence(lead_id: uuid.UUID, payload: EvidenceCreateReq, db: Session = Depends(get_db)):
+def add_lead_evidence(lead_id: uuid.UUID, payload: EvidenceCreateReq, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("leads:update"))):
     lead = db.query(BusinessLead).filter(BusinessLead.id == lead_id).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -270,7 +282,7 @@ def add_lead_evidence(lead_id: uuid.UUID, payload: EvidenceCreateReq, db: Sessio
 
 
 @router.get("/leads/{lead_id}/evidence")
-def get_lead_evidence(lead_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_lead_evidence(lead_id: uuid.UUID, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("leads:read"))):
     evs = db.query(LeadEvidence).filter(LeadEvidence.lead_id == lead_id).order_by(desc(LeadEvidence.observed_at)).all()
     scores = db.query(LeadScoreVersion).filter(LeadScoreVersion.lead_id == lead_id).order_by(desc(LeadScoreVersion.scored_at)).limit(10).all()
     return {
@@ -302,29 +314,29 @@ def get_lead_evidence(lead_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 @router.post("/leads/{lead_id}/rescore")
-def rescore_lead(lead_id: uuid.UUID, payload: Optional[RescoreReq] = None, db: Session = Depends(get_db)):
+def rescore_lead(lead_id: uuid.UUID, payload: Optional[RescoreReq] = None, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("leads:update"))):
     try:
         return GrowthDepartmentService.score_lead_deterministic(
-            db, lead_id, project_id=payload.project_id if payload else None
+            db, lead_id, project_id=payload.project_id if payload else None, actor=user.email
         )
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
 
 
 @router.post("/leads/{lead_id}/sales-qualify")
-def mark_sales_qualified_hot(lead_id: uuid.UUID, actor: str = "Admin", db: Session = Depends(get_db)):
+def mark_sales_qualified_hot(lead_id: uuid.UUID, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("leads:sales_qualify"))):
     lead = db.query(BusinessLead).filter(BusinessLead.id == lead_id).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
     lead.sales_qualified_hot = True
     lead.sales_qualified_at = datetime.utcnow()
-    lead.sales_qualified_by = actor
+    lead.sales_qualified_by = user.email
     db.commit()
-    return {"lead_id": str(lead.id), "sales_qualified_hot": True, "sales_qualified_by": actor}
+    return {"lead_id": str(lead.id), "sales_qualified_hot": True, "sales_qualified_by": user.email}
 
 
 @router.post("/outreach-drafts")
-def create_outreach_draft(payload: OutreachDraftReq, db: Session = Depends(get_db)):
+def create_outreach_draft(payload: OutreachDraftReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("outreach:draft"))):
     c_hash = _sha256(f"{payload.lead_id}|{payload.channel}|{payload.recipient_ref}|{payload.body}")
     draft = GrowthOutreachDraft(
         lead_id=payload.lead_id,
@@ -367,6 +379,7 @@ def list_approvals(
     entity_type: Optional[str] = None,
     decision: Optional[str] = None,
     db: Session = Depends(get_db),
+    _: RBACUser = Depends(require_permission("approvals:read")),
 ):
     GrowthDepartmentService.seed_defaults(db)
     q = db.query(GrowthApproval)
@@ -404,7 +417,7 @@ def list_approvals(
 
 
 @router.post("/approvals")
-def submit_approval(payload: ApprovalCreateReq, db: Session = Depends(get_db)):
+def submit_approval(payload: ApprovalCreateReq, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("outreach:draft"))):
     apv = GrowthDepartmentService.create_approval(
         db,
         entity_type=payload.entity_type,
@@ -428,13 +441,13 @@ def submit_approval(payload: ApprovalCreateReq, db: Session = Depends(get_db)):
 
 
 @router.post("/approvals/{approval_id}/decision")
-def decide_approval(approval_id: uuid.UUID, payload: ApprovalDecisionReq, db: Session = Depends(get_db)):
+def decide_approval(approval_id: uuid.UUID, payload: ApprovalDecisionReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("approvals:decide"))):
     try:
         apv = GrowthDepartmentService.decide_approval(
             db,
             approval_id=approval_id,
             decision=payload.decision,
-            actor=payload.actor,
+            actor=user.email,
             comments=payload.comments,
             scheduled_for=payload.scheduled_for,
         )
@@ -444,19 +457,20 @@ def decide_approval(approval_id: uuid.UUID, payload: ApprovalDecisionReq, db: Se
 
 
 @router.post("/outreach/execute")
-def execute_outreach(payload: ExecuteOutreachReq, db: Session = Depends(get_db)):
+def execute_outreach(payload: ExecuteOutreachReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("approvals:decide"))):
     try:
         return GrowthDepartmentService.execute_approved_action(
             db,
             approval_token=payload.approval_token,
             expected_content_hash=payload.expected_content_hash,
+            actor=user.email,
         )
     except PermissionError as pe:
         raise HTTPException(status_code=403, detail=str(pe))
 
 
 @router.get("/suppression")
-def list_suppression(db: Session = Depends(get_db)):
+def list_suppression(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("approvals:read"))):
     rows = db.query(GrowthSuppressionEntry).order_by(desc(GrowthSuppressionEntry.created_at)).limit(200).all()
     return {
         "items": [
@@ -475,28 +489,28 @@ def list_suppression(db: Session = Depends(get_db)):
 
 
 @router.post("/suppression")
-def add_suppression(payload: SuppressionReq, db: Session = Depends(get_db)):
-    entry = GrowthDepartmentService.add_suppression(db, payload.contact_value, payload.channel, payload.reason)
+def add_suppression(payload: SuppressionReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("approvals:decide"))):
+    entry = GrowthDepartmentService.add_suppression(db, payload.contact_value, payload.channel, payload.reason, actor=user.email)
     return {"id": str(entry.id), "contact_key_hash": entry.contact_key_hash, "channel": entry.channel}
 
 
 @router.get("/policies")
-def get_policies(db: Session = Depends(get_db)):
+def get_policies(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("growth:read"))):
     return GrowthDepartmentService.get_policies(db)
 
 
 @router.put("/policies")
-def update_policies(payload: Dict[str, Any], db: Session = Depends(get_db)):
-    return GrowthDepartmentService.update_policies(db, payload)
+def update_policies(payload: Dict[str, Any], db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    return GrowthDepartmentService.update_policies(db, payload, actor=user.email)
 
 
 @router.get("/reports/growth")
-def growth_report(project_id: Optional[uuid.UUID] = None, db: Session = Depends(get_db)):
+def growth_report(project_id: Optional[uuid.UUID] = None, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("reports:read"))):
     return GrowthDepartmentService.get_growth_report(db, project_id=project_id)
 
 
 @router.get("/audit-events")
-def list_audit_events(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
+def list_audit_events(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("audit:read"))):
     rows = db.query(GrowthAuditEvent).order_by(desc(GrowthAuditEvent.timestamp)).limit(limit).all()
     return {
         "items": [
@@ -514,3 +528,170 @@ def list_audit_events(limit: int = Query(100, ge=1, le=500), db: Session = Depen
             for r in rows
         ]
     }
+
+
+# --- GAP 2: Celery Beat Scheduler Monitor & Manual Trigger ---
+@router.get("/scheduler/status")
+def scheduler_status(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("scheduler:read"))):
+    return get_scheduler_status(db)
+
+
+@router.post("/scheduler/dispatch-now")
+def trigger_scheduler_now(db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    res = dispatch_due_approvals(db=db)
+    log_audit(db, actor_type="admin", actor_id=user.email, action="scheduler.manual_dispatch", entity_type="scheduler", entity_id="growth_approvals", after=res)
+    db.commit()
+    return res
+
+
+# --- GAP 3: Appendix A Dynamic Prompt Template Renderer & Rollback ---
+class PromptPreviewReq(BaseModel):
+    agent_code: str
+    project_id: Optional[uuid.UUID] = None
+    geography: Optional[str] = None
+    custom_template: Optional[str] = None
+
+
+class PromptUpdateReq(BaseModel):
+    system_prompt: str
+
+
+class PromptRollbackReq(BaseModel):
+    version: str
+
+
+@router.post("/prompts/preview")
+def preview_prompt(payload: PromptPreviewReq, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("prompts:read"))):
+    try:
+        return render_agent_prompt(
+            db,
+            agent_code=payload.agent_code,
+            project_id=payload.project_id,
+            geography=payload.geography,
+            custom_template=payload.custom_template,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@router.get("/prompts/{agent_code}/versions")
+def list_prompt_versions(agent_code: str, db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("prompts:read"))):
+    ag = db.query(GrowthAgent).filter(GrowthAgent.agent_code == agent_code.upper()).first()
+    if not ag:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    rows = db.query(PromptVersion).filter(PromptVersion.agent_id == ag.id).order_by(desc(PromptVersion.created_at)).all()
+    return {
+        "agent_code": ag.agent_code,
+        "appendix_a_variables": list(APPENDIX_A_VARIABLES),
+        "versions": [
+            {
+                "id": str(r.id),
+                "version": r.version,
+                "system_prompt": r.system_prompt,
+                "shared_envelope_version": r.shared_envelope_version,
+                "approved_by": r.approved_by,
+                "active": r.active,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/prompts/{agent_code}/versions")
+def create_prompt_version(agent_code: str, payload: PromptUpdateReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    try:
+        pv = create_and_activate_prompt_version(db, agent_code=agent_code, system_prompt=payload.system_prompt, actor=user.email)
+        return {"agent_code": agent_code.upper(), "version": pv.version, "active": pv.active}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@router.post("/prompts/{agent_code}/rollback")
+def rollback_prompt(agent_code: str, payload: PromptRollbackReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    try:
+        pv = rollback_prompt_version(db, agent_code=agent_code, version=payload.version, actor=user.email)
+        return {"agent_code": agent_code.upper(), "version": pv.version, "active": pv.active}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+# --- Approval Edit & Resubmit (Invalidates prior approval) ---
+class ApprovalResubmitReq(BaseModel):
+    title: Optional[str] = None
+    preview_text: str
+    recipient_ref: Optional[str] = None
+    scheduled_for: Optional[datetime] = None
+
+
+@router.post("/approvals/{approval_id}/resubmit")
+def resubmit_approval(approval_id: uuid.UUID, payload: ApprovalResubmitReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("outreach:draft"))):
+    old = db.query(GrowthApproval).filter(GrowthApproval.id == approval_id).first()
+    if not old:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    old.decision = "REVOKED"
+    old.comments = f"Invalidated by edit & resubmit by {user.email}"
+    new_apv = GrowthDepartmentService.create_approval(
+        db,
+        entity_type=old.entity_type,
+        entity_id=old.entity_id,
+        action_type=old.action_type,
+        channel=old.channel,
+        recipient_ref=payload.recipient_ref or old.recipient_ref,
+        title=payload.title or old.title or "Updated Draft",
+        preview_text=payload.preview_text,
+        requested_by=user.email,
+        approval_mode=old.approval_mode if old.approval_mode != "auto" else "manual",
+        scheduled_for=payload.scheduled_for,
+    )
+    return {
+        "old_approval_id": str(old.id),
+        "old_decision": old.decision,
+        "id": str(new_apv.id),
+        "decision": new_apv.decision,
+        "content_hash": new_apv.content_hash,
+    }
+
+
+# --- Admin Brand & Logo Settings + Live Notifications ---
+@router.get("/brand-settings")
+def get_brand_settings(db: Session = Depends(get_db)):
+    from app.models.growth_department import GrowthPolicyConfig
+    row = db.query(GrowthPolicyConfig).filter(GrowthPolicyConfig.policy_key == "brand_settings").first()
+    if row:
+        return json.loads(row.policy_value_json)
+    return {
+        "company_name": "MINDMANTHAN SOFTWARE SOLUTIONS",
+        "tagline": "AI Business Growth Department",
+        "logo_data_url": None,
+        "theme": "soft_lavender",
+    }
+
+
+@router.put("/brand-settings")
+def update_brand_settings(payload: Dict[str, Any], db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    from app.models.growth_department import GrowthPolicyConfig
+    row = db.query(GrowthPolicyConfig).filter(GrowthPolicyConfig.policy_key == "brand_settings").first()
+    if row:
+        row.policy_value_json = json.dumps(payload)
+        row.updated_by = user.email
+    else:
+        db.add(GrowthPolicyConfig(policy_key="brand_settings", policy_value_json=json.dumps(payload), updated_by=user.email))
+    log_audit(db, actor_type="admin", actor_id=user.email, action="brand.updated", entity_type="brand_settings", entity_id="global")
+    db.commit()
+    return payload
+
+
+@router.get("/notifications")
+def get_notifications(db: Session = Depends(get_db), _: RBACUser = Depends(get_current_user)):
+    pending_apv = db.query(GrowthApproval).filter(GrowthApproval.decision == "PENDING_REVIEW").count()
+    failed_apv = db.query(GrowthApproval).filter(GrowthApproval.decision == "FAILED").count()
+    hot_leads = db.query(BusinessLead).filter(BusinessLead.qualification_score >= 80, BusinessLead.sales_qualified_hot == False).count()
+    items = []
+    if pending_apv:
+        items.append({"id": "notif-apv", "level": "warning", "title": f"{pending_apv} item(s) awaiting human approval", "tab": "approvals"})
+    if failed_apv:
+        items.append({"id": "notif-fail", "level": "error", "title": f"{failed_apv} scheduled execution(s) failed", "tab": "scheduler"})
+    if hot_leads:
+        items.append({"id": "notif-hot", "level": "info", "title": f"{hot_leads} AI Hot Candidate(s) ready for BDE review", "tab": "scoring"})
+    return {"items": items, "count": len(items)}

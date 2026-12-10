@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
+import { AuthProvider } from './contexts/AuthContext';
 
 // Fast initial load: Eagerly load core dashboard
 import Dashboard from './pages/Dashboard';
@@ -78,7 +79,8 @@ const PageLoader: React.FC = () => (
 
 function App() {
   return (
-    <BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Standalone Full-Screen Landing & Docs (No Sidebar) */}
@@ -137,6 +139,7 @@ function App() {
         </Routes>
       </Suspense>
     </BrowserRouter>
+    </AuthProvider>
   );
 }
 

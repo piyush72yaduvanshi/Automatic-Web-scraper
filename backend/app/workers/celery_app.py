@@ -13,7 +13,8 @@ celery_app = Celery(
         "app.workers.tasks",
         "app.workers.scheduled_discovery",
         "app.workers.social_polling_tasks",
-        "app.workers.inbound_tasks"
+        "app.workers.inbound_tasks",
+        "app.workers.growth_tasks",
     ]
 )
 
@@ -89,5 +90,11 @@ celery_app.conf.beat_schedule = {
         'task': 'app.workers.tasks.run_email_lifecycle_cycle',
         'schedule': 3600.0,  # 1 hour
         'options': {'expires': 3500}
+    },
+    # MindManthan scheduled growth approvals dispatcher - every 60 seconds
+    'dispatch-scheduled-growth-approvals': {
+        'task': 'app.workers.growth_tasks.dispatch_scheduled_growth_approvals',
+        'schedule': 60.0,  # Every minute
+        'options': {'expires': 50}
     },
 }
