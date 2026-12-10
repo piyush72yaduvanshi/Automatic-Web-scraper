@@ -572,158 +572,186 @@ class DiscoveryService:
             db.refresh(live_job)
 
             orchestrator = MultiSourceDiscoveryOrchestrator()
-            yield sse("status", {
-                "step": "discovery",
-                "message": f"🔍 Querying Google Maps & Local Business radar via {preferred_provider.upper()}..."
-            })
-
-            # Over-fetch raw candidates (3x-4x, max 4000) across geo-hubs so qualified leads reach `limit`
-            multiplier = 4 if without_website_only else 3
-            raw_fetch_limit = min(4000, max(limit * multiplier, limit))
-            disc_res = await orchestrator.discover_businesses(
-                query=query,
-                location=location,
-                limit=raw_fetch_limit,
-                preferred_provider=preferred_provider,
-            )
-
-            businesses = disc_res.get("businesses", [])
-            live_job.total_found = len(businesses)
-            db.commit()
-
-            hubs_info = disc_res.get("hubs_searched")
-            hub_note = f" across {len(hubs_info)} regional hubs" if hubs_info else ""
-            yield sse("discovered", {
-                "step": "found_candidates",
-                "count": len(businesses),
-                "message": f"📍 Discovered {len(businesses)} business candidates{hub_note}. Qualifying up to {limit} verified leads...",
-            })
-
             enricher = MultiSourceEnricher()
             total_enriched = 0
+            total_raw_discovered = 0
             BATCH_SIZE = 8
+            MAX_WAVES = 5
+            seen_raw_keys = set()
 
-            # Process candidates in parallel network batches (8x faster), then persist sequentially on DB session
-            for batch_start in range(0, len(businesses), BATCH_SIZE):
+            for wave in range(MAX_WAVES):
                 if total_enriched >= limit:
-                    yield sse("status", {
-                        "step": "target_reached",
-                        "message": f"🎯 Reached target of {limit} qualified leads! Wrapping up scan..."
-                    })
                     break
 
-                batch = businesses[batch_start:batch_start + BATCH_SIZE]
-                yield sse("status", {
-                    "step": "enriching",
-                    "current": batch_start + 1,
-                    "total": len(businesses),
-                    "message": f"⚡ Parallel qualifying batch [{batch_start + 1}-{min(batch_start + len(batch), len(businesses))}/{len(businesses)}]..."
-                })
+                remaining = limit - total_enriched
+                multiplier = 4 if without_website_only else 3
+                raw_fetch_limit = min(4000, max(remaining * multiplier, remaining))
 
-                enriched_batch = await DiscoveryService._enrich_batch_network_only(
-                    db, batch, enricher, custom_ai_key=custom_ai_key, without_website_only=without_website_only, concurrency=BATCH_SIZE
+                if wave == 0:
+                    yield sse("status", {
+                        "step": "discovery",
+                        "message": f"🔍 Querying Google Maps & Local Business radar via {preferred_provider.upper()}..."
+                    })
+                else:
+                    yield sse("status", {
+                        "step": "discovery",
+                        "message": f"🌊 Wave {wave + 1}/{MAX_WAVES}: Expanding search to additional cities & query variants ({total_enriched}/{limit} qualified so far)..."
+                    })
+
+                disc_res = await orchestrator.discover_businesses(
+                    query=query,
+                    location=location,
+                    limit=raw_fetch_limit,
+                    preferred_provider=preferred_provider,
+                    wave=wave,
                 )
 
-                for b_data, pre_enriched in zip(batch, enriched_batch):
+                raw_wave = disc_res.get("businesses", [])
+                businesses = []
+                for b in raw_wave:
+                    k = ((b.get("business_name") or "").lower().strip(), (b.get("city") or "").lower().strip())
+                    if k not in seen_raw_keys:
+                        seen_raw_keys.add(k)
+                        businesses.append(b)
+
+                if not businesses:
+                    if wave == 0:
+                        break
+                    continue
+
+                total_raw_discovered += len(businesses)
+                live_job.total_found = total_raw_discovered
+                db.commit()
+
+                hubs_info = disc_res.get("hubs_searched")
+                hub_note = f" across {len(hubs_info)} regional hubs" if hubs_info else ""
+                yield sse("discovered", {
+                    "step": "found_candidates",
+                    "count": total_raw_discovered,
+                    "message": f"📍 Discovered {len(businesses)} new candidates{hub_note} (Total scanned: {total_raw_discovered}). Qualifying toward {limit} verified leads...",
+                })
+
+                # Process candidates in parallel network batches (8x faster), then persist sequentially on DB session
+                for batch_start in range(0, len(businesses), BATCH_SIZE):
                     if total_enriched >= limit:
                         yield sse("status", {
                             "step": "target_reached",
                             "message": f"🎯 Reached target of {limit} qualified leads! Wrapping up scan..."
                         })
                         break
-                    business_name = b_data.get("business_name", "Unknown")
 
-                    try:
-                        res = await DiscoveryService._enrich_qualify_and_persist(
-                            db=db,
-                            b_data=b_data,
-                            enricher=enricher,
-                            custom_ai_key=custom_ai_key,
-                            without_website_only=without_website_only,
-                            pre_enriched=pre_enriched,
-                        )
+                    batch = businesses[batch_start:batch_start + BATCH_SIZE]
+                    yield sse("status", {
+                        "step": "enriching",
+                        "current": batch_start + 1,
+                        "total": len(businesses),
+                        "message": f"⚡ Wave {wave + 1} parallel batch [{batch_start + 1}-{min(batch_start + len(batch), len(businesses))}/{len(businesses)}] ({total_enriched}/{limit} qualified)..."
+                    })
 
-                        if not res.get("qualified"):
-                            if res.get("has_website_skipped"):
-                                yield sse("status", {
-                                    "step": "skipped",
-                                    "message": f"🌐 Skipped {business_name} — {res.get('reason')}"
-                                })
-                            elif res.get("duplicate"):
-                                yield sse("status", {
-                                    "step": "skipped",
-                                    "message": f"⏭️ Skipped duplicate {business_name} — {res.get('reason')}"
-                                })
-                            else:
-                                yield sse("status", {
-                                    "step": "skipped",
-                                    "message": f"⏭️ Skipped {business_name} — Not qualified (Score: {res.get('score', 0)}/100, {res.get('reason')})"
-                                })
-                            continue
+                    enriched_batch = await DiscoveryService._enrich_batch_network_only(
+                        db, batch, enricher, custom_ai_key=custom_ai_key, without_website_only=without_website_only, concurrency=BATCH_SIZE
+                    )
 
-                        lead = res["lead"]
-                        enriched = res.get("enriched", {})
-                        valid_emails = res.get("emails", [])
-                        phones = res.get("phones", [])
-                        socials = res.get("social_profiles", [])
-                        total_enriched += 1
+                    for b_data, pre_enriched in zip(batch, enriched_batch):
+                        if total_enriched >= limit:
+                            yield sse("status", {
+                                "step": "target_reached",
+                                "message": f"🎯 Reached target of {limit} qualified leads! Wrapping up scan..."
+                            })
+                            break
+                        business_name = b_data.get("business_name", "Unknown")
 
-                        live_job.total_enriched = total_enriched
-                        db.commit()
+                        try:
+                            res = await DiscoveryService._enrich_qualify_and_persist(
+                                db=db,
+                                b_data=b_data,
+                                enricher=enricher,
+                                custom_ai_key=custom_ai_key,
+                                without_website_only=without_website_only,
+                                pre_enriched=pre_enriched,
+                            )
 
-                        whatsapp_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "WHATSAPP"), None)
-                        telegram_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "TELEGRAM"), None)
+                            if not res.get("qualified"):
+                                if res.get("has_website_skipped"):
+                                    yield sse("status", {
+                                        "step": "skipped",
+                                        "message": f"🌐 Skipped {business_name} — {res.get('reason')}"
+                                    })
+                                elif res.get("duplicate"):
+                                    yield sse("status", {
+                                        "step": "skipped",
+                                        "message": f"⏭️ Skipped duplicate {business_name} — {res.get('reason')}"
+                                    })
+                                else:
+                                    yield sse("status", {
+                                        "step": "skipped",
+                                        "message": f"⏭️ Skipped {business_name} — Not qualified (Score: {res.get('score', 0)}/100, {res.get('reason')})"
+                                    })
+                                continue
 
-                        lead_payload = {
-                            "id": str(lead.id),
-                            "business_name": lead.business_name,
-                            "category": lead.category,
-                            "description": lead.description or enriched.get("summary"),
-                            "address": lead.address,
-                            "city": lead.city,
-                            "state": lead.state,
-                            "country": lead.country,
-                            "website": lead.website,
-                            "source_provider": lead.source_provider,
-                            "email_count": len(valid_emails),
-                            "phone_count": len(phones),
-                            "social_count": len(socials),
-                            "emails": valid_emails,
-                            "phones": phones,
-                            "social_profiles": socials,
-                            "whatsapp": whatsapp_url,
-                            "telegram": telegram_url,
-                            "whatsapp_numbers": enriched.get("whatsapp_numbers", []),
-                            "quality_score": res.get("score", 70),
-                            "sources_consulted": enriched.get("sources_consulted", []),
-                            "key_people": enriched.get("key_people", []),
-                            "automation": res.get("automation"),
-                        }
+                            lead = res["lead"]
+                            enriched = res.get("enriched", {})
+                            valid_emails = res.get("emails", [])
+                            phones = res.get("phones", [])
+                            socials = res.get("social_profiles", [])
+                            total_enriched += 1
 
-                        yield sse("lead_ready", {
-                            "lead": lead_payload,
-                            "message": f"✅ Qualified & Added {business_name} (Score: {res.get('score')}/100, {len(valid_emails)} emails, Auto-Outreach Queued)"
-                        })
+                            live_job.total_enriched = total_enriched
+                            db.commit()
 
-                    except Exception as ex:
-                        print(f"Error qualifying candidate {business_name}: {ex}")
-                        yield sse("status", {
-                            "step": "skipped",
-                            "message": f"⚠️ Skipped {business_name} due to error: {str(ex)}"
-                        })
+                            whatsapp_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "WHATSAPP"), None)
+                            telegram_url = next((s.get("url") for s in socials if (s.get("platform") or "").upper() == "TELEGRAM"), None)
+
+                            lead_payload = {
+                                "id": str(lead.id),
+                                "business_name": lead.business_name,
+                                "category": lead.category,
+                                "description": lead.description or enriched.get("summary"),
+                                "address": lead.address,
+                                "city": lead.city,
+                                "state": lead.state,
+                                "country": lead.country,
+                                "website": lead.website,
+                                "source_provider": lead.source_provider,
+                                "email_count": len(valid_emails),
+                                "phone_count": len(phones),
+                                "social_count": len(socials),
+                                "emails": valid_emails,
+                                "phones": phones,
+                                "social_profiles": socials,
+                                "whatsapp": whatsapp_url,
+                                "telegram": telegram_url,
+                                "whatsapp_numbers": enriched.get("whatsapp_numbers", []),
+                                "quality_score": res.get("score", 70),
+                                "sources_consulted": enriched.get("sources_consulted", []),
+                                "key_people": enriched.get("key_people", []),
+                                "automation": res.get("automation"),
+                            }
+
+                            yield sse("lead_ready", {
+                                "lead": lead_payload,
+                                "message": f"✅ Qualified & Added {business_name} (Score: {res.get('score')}/100, {len(valid_emails)} emails, Auto-Outreach Queued)"
+                            })
+
+                        except Exception as ex:
+                            print(f"Error qualifying candidate {business_name}: {ex}")
+                            yield sse("status", {
+                                "step": "skipped",
+                                "message": f"⚠️ Skipped {business_name} due to error: {str(ex)}"
+                            })
 
             # Mark live job completed
             live_job.status = JobStatus.COMPLETED
             live_job.completed_at = datetime.utcnow()
-            live_job.total_found = len(businesses)
+            live_job.total_found = total_raw_discovered
             live_job.total_enriched = total_enriched
             db.commit()
 
             yield sse("complete", {
                 "step": "finished",
-                "total_found": len(businesses),
+                "total_found": total_raw_discovered,
                 "total_enriched": total_enriched,
-                "message": f"🎉 Scan complete! Successfully processed {len(businesses)} leads with {total_enriched} fully enriched."
+                "message": f"🎉 Scan complete! Processed {total_raw_discovered} candidates with {total_enriched} qualified leads."
             })
 
         except Exception as e:

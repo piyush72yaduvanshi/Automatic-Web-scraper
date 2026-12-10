@@ -47,7 +47,7 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
         Check if the local engine is reachable and identifies as gmskit-engine.
         """
         try:
-            with httpx.Client(timeout=2.0) as client:
+            with httpx.Client(timeout=2.0, trust_env=False) as client:
                 res = client.get(f"{self.base_url}/api/v1/jobs", headers=self._get_headers())
                 engine_header = res.headers.get("X-Engine", "")
                 return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401, 403))
@@ -57,7 +57,7 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
     async def is_available(self) -> bool:
         """Async health check for orchestrator pre-flight."""
         try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
+            async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
                 res = await client.get(f"{self.base_url}/api/v1/jobs", headers=self._get_headers())
                 engine_header = res.headers.get("X-Engine", "")
                 return bool(engine_header.startswith("gmskit-engine/") or res.status_code in (200, 401, 403))
@@ -93,7 +93,7 @@ class LocalMapsScraperProvider(BaseDiscoveryProvider):
         """
         search_query = f"{query} in {location}" if location else query
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client:
             # 1. Geocode location for viewport centering
             lat, lon = await self._geocode_location(client, location)
 

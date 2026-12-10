@@ -59,6 +59,13 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
             "Bhubaneswar, India", "Ludhiana, India", "Nashik, India", "Rajkot, India",
             "Madurai, India", "Vijayawada, India", "Guwahati, India", "Thiruvananthapuram, India",
             "Noida, India", "Gurugram, India",
+            "Agra, India", "Varanasi, India", "Kanpur, India", "Meerut, India",
+            "Prayagraj, India", "Amritsar, India", "Jalandhar, India", "Udaipur, India",
+            "Jodhpur, India", "Kota, India", "Raipur, India", "Ranchi, India",
+            "Dehradun, India", "Mysuru, India", "Mangaluru, India", "Hubli, India",
+            "Salem, India", "Tiruchirappalli, India", "Thrissur, India", "Kozhikode, India",
+            "Warangal, India", "Guntur, India", "Aurangabad, India", "Kolhapur, India",
+            "Siliguri, India", "Jamshedpur, India",
         ],
         "usa": [
             "New York, USA", "Los Angeles, USA", "Chicago, USA", "Houston, USA",
@@ -133,22 +140,34 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
         radius_km: Optional[float] = None,
         limit: int = 50,
         preferred_provider: Optional[str] = None,
+        wave: int = 0,
     ) -> Dict[str, Any]:
         """
         Discover businesses across exact city, state hubs, or country hubs.
+        Supports `wave` (0..4) for multi-wave expansion when qualification skips require more raw candidates.
         """
         sub_locations = self.expand_locations(location, limit)
-        query_variants = [query]
-        if limit > 60:
-            query_variants.extend([
-                f"best {query}",
-                f"top {query}",
-                f"{query} service",
-                f"{query} company",
-            ])
+        wave_queries = [
+            [query],
+            [f"best {query}", f"{query} service"],
+            [f"{query} agency", f"{query} company"],
+            [f"top {query}", f"{query} provider"],
+            [f"{query} center", f"{query} near me"],
+        ]
+        if wave > 0:
+            query_variants = wave_queries[min(wave, len(wave_queries) - 1)]
+        else:
+            query_variants = [query]
+            if limit > 60:
+                query_variants.extend([f"best {query}", f"top {query}", f"{query} service", f"{query} company"])
 
         if len(sub_locations) > 1:
-            per_hub_limit = max(20, min(100, (limit // len(sub_locations)) + 20))
+            # Rotate hub slice on higher waves so we hit fresh Tier-2/3 cities first
+            if wave == 1 and len(sub_locations) > 25:
+                ordered_hubs = sub_locations[25:] + sub_locations[:25]
+            else:
+                ordered_hubs = sub_locations
+            per_hub_limit = max(25, min(100, (limit // len(ordered_hubs)) + 25))
             all_businesses: List[Dict[str, Any]] = []
             job_ids: List[str] = []
             sem = asyncio.Semaphore(4)
@@ -168,9 +187,8 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
                         return sub_loc, {}
 
             for q_variant in query_variants:
-                # Run hubs in parallel chunks of 4 so we stop early as soon as `limit` is reached
-                for i in range(0, len(sub_locations), 4):
-                    chunk = sub_locations[i:i + 4]
+                for i in range(0, len(ordered_hubs), 4):
+                    chunk = ordered_hubs[i:i + 4]
                     results = await asyncio.gather(*[_fetch_hub(q_variant, loc) for loc in chunk])
                     for _, sub_res in results:
                         for b in sub_res.get("businesses", []):
@@ -189,7 +207,7 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
                 "businesses": final_list,
                 "provider_job_id": ",".join(job_ids[:5]) or "multi_hub_job",
                 "total_found": len(final_list),
-                "hubs_searched": sub_locations,
+                "hubs_searched": ordered_hubs,
             }
 
         # Single-city / specific location: expand with query variants if limit > 60
@@ -287,10 +305,6 @@ class MultiSourceDiscoveryOrchestrator(BaseDiscoveryProvider):
                 job_ids.append(f"apify:{res.get('provider_job_id')}")
             except Exception as e:
                 print(f"[DiscoveryOrchestrator] Apify fallback error: {e}")
-                all_businesses.extend(res.get("businesses", []))
-                job_ids.append(f"apify:{res.get('provider_job_id')}")
-            except Exception as e:
-                print(f"[DiscoveryOrchestrator] Fallback Apify error: {e}")
 
         # Deduplicate businesses by name and location/domain
         unique_businesses = self._deduplicate_businesses(all_businesses)

@@ -33,9 +33,13 @@ JUNK_ASSET_EXTENSIONS = (
 
 JUNK_DOMAINS = {
     "sentry.wixpress.com", "sentry-next.wixpress.com", "sentry.io", "wixpress.com",
-    "example.com", "example.org", "test.com", "domain.com", "localhost",
+    "example.com", "example.org", "example.invalid", "test.com", "domain.com", "localhost",
     "company.com", "mysite.com", "yourdomain.com", "yourcompany.com",
     "website.com", "email.com", "mail.com",
+    # Platform / infrastructure domains scraped from Maps/Search snippets (e.g. press@google.com)
+    "google.com", "gstatic.com", "googleusercontent.com", "youtube.com",
+    "facebook.com", "instagram.com", "w3.org", "schema.org", "cloudflare.com",
+    "wordpress.org", "wix.com",
 }
 
 JUNK_LOCAL_PARTS = {
