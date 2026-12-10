@@ -16,6 +16,9 @@ import {
   Briefcase,
   Layers,
   Lock,
+  Mail,
+  Phone,
+  MapPin,
 } from 'lucide-react';
 
 const LandingPage: React.FC = () => {
@@ -357,26 +360,95 @@ const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      {/* Clean White Enterprise Footer */}
-      <footer className="border-t border-[#E8E4F3] bg-white py-10">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#6B6B78]">
-          <div className="flex items-center gap-3">
-            <img
-              src="https://mindmanthansoftwaresolutions.com/images/mindmanthan-logo.svg"
-              alt="MindManthan Software Solutions"
-              className="h-6 w-auto object-contain"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
-            <span>&copy; 2026 MindManthan Software Solutions. AI Business Growth Department.</span>
+      {/* MindManthan Multi-Column Enterprise Footer */}
+      <footer className="border-t border-[#E8E4F3] bg-[#F7F5FF] text-[#171525]">
+        <div className="max-w-6xl mx-auto px-6 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
+          {/* Column 1: Brand & Contact */}
+          <div className="space-y-4">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <img
+                src="https://mindmanthansoftwaresolutions.com/images/mindmanthan-logo.svg"
+                alt="MindManthan Software Solutions"
+                className="h-7 w-auto object-contain"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                }}
+              />
+            </Link>
+            <p className="text-xs text-[#6B6B78] leading-relaxed">
+              Centralized AI Business Growth Department by MindManthan Software Solutions — 15 specialist AI agents, deterministic lead scoring, and approval-gated outreach.
+            </p>
+            <div className="space-y-2 text-xs text-[#6B6B78]">
+              <div className="flex items-start gap-2">
+                <MapPin className="w-3.5 h-3.5 text-[#6904F2] shrink-0 mt-0.5" />
+                <span>A90, A Block, Sector 4, Noida, Uttar Pradesh 201301, India</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Phone className="w-3.5 h-3.5 text-[#6904F2] shrink-0" />
+                <a href="tel:+917011502461" className="hover:text-[#6904F2] font-medium">+91 70115 02461</a>
+              </div>
+              <div className="flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-[#6904F2] shrink-0" />
+                <a href="mailto:info@mindmanthansoftwaresolutions.com" className="hover:text-[#6904F2] font-medium break-all">
+                  info@mindmanthansoftwaresolutions.com
+                </a>
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-5 font-semibold">
-            <Link to="/growth-department" className="hover:text-[#6904F2]">Growth Dept</Link>
-            <Link to="/panel" className="hover:text-[#6904F2]">Dashboard</Link>
-            <Link to="/discovery" className="hover:text-[#6904F2]">Lead Discovery</Link>
-            <Link to="/leads" className="hover:text-[#6904F2]">Lead Inbox</Link>
-            <Link to="/docs" className="hover:text-[#6904F2]">API &amp; SDK Docs</Link>
+
+          {/* Column 2: MindManthan Solutions */}
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171525] mb-4">
+              Solutions &amp; Products
+            </h3>
+            <ul className="space-y-2.5 text-xs text-[#6B6B78]">
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">HRMS &amp; Payroll Software</Link></li>
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">ERP &amp; Office Management</Link></li>
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">Website Development</Link></li>
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">Mobile App Development</Link></li>
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">Custom Software &amp; Automation</Link></li>
+              <li><Link to="/seo" className="hover:text-[#6904F2] transition">Digital Marketing &amp; SEO</Link></li>
+            </ul>
+          </div>
+
+          {/* Column 3: AI Growth Platform */}
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171525] mb-4">
+              AI Growth Platform
+            </h3>
+            <ul className="space-y-2.5 text-xs text-[#6B6B78]">
+              <li><Link to="/growth-department" className="hover:text-[#6904F2] transition">15-Agent Control Room</Link></li>
+              <li><Link to="/discovery" className="hover:text-[#6904F2] transition">2,000-Lead Maps Discovery</Link></li>
+              <li><Link to="/leads" className="hover:text-[#6904F2] transition">Lead Inbox &amp; G1–G6 Gates</Link></li>
+              <li><Link to="/campaigns" className="hover:text-[#6904F2] transition">Campaign Management</Link></li>
+              <li><Link to="/content" className="hover:text-[#6904F2] transition">Content &amp; Social Studio</Link></li>
+              <li><Link to="/analytics" className="hover:text-[#6904F2] transition">BDE Analytics &amp; Reports</Link></li>
+            </ul>
+          </div>
+
+          {/* Column 4: Developers & Governance */}
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171525] mb-4">
+              Developers &amp; Governance
+            </h3>
+            <ul className="space-y-2.5 text-xs text-[#6B6B78]">
+              <li><Link to="/docs" className="hover:text-[#6904F2] transition">SDK &amp; Webhook Docs</Link></li>
+              <li><Link to="/webhooks" className="hover:text-[#6904F2] transition">HMAC-SHA256 Webhooks</Link></li>
+              <li><Link to="/panel" className="hover:text-[#6904F2] transition">Command Center</Link></li>
+              <li><Link to="/settings" className="hover:text-[#6904F2] transition">API Keys &amp; Settings</Link></li>
+              <li><a href="https://mindmanthansoftwaresolutions.com/" target="_blank" rel="noreferrer" className="hover:text-[#6904F2] transition">Official MindManthan Website</a></li>
+              <li><a href="https://mindscrm.mindmanthansoftwaresolutions.com/" target="_blank" rel="noreferrer" className="hover:text-[#6904F2] transition">MindsCRM Ecosystem</a></li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom Copyright Bar */}
+        <div className="border-t border-[#E8E4F3] bg-white">
+          <div className="max-w-6xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6B6B78]">
+            <div>&copy; 2026 MindManthan Software Solutions. All rights reserved.</div>
+            <div className="font-semibold text-[#6904F2] tracking-wide">
+              Believe &bull; Achieve &bull; Become
+            </div>
           </div>
         </div>
       </footer>
