@@ -734,6 +734,10 @@ class DiscoveryService:
                             })
 
                         except Exception as ex:
+                            try:
+                                db.rollback()
+                            except Exception:
+                                pass
                             print(f"Error qualifying candidate {business_name}: {ex}")
                             yield sse("status", {
                                 "step": "skipped",

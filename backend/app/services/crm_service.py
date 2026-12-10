@@ -150,9 +150,9 @@ class CRMService:
             if c.contact_type.value == "EMAIL":
                 contact = Contact(
                     company_id=company.id,
-                    first_name=lead.business_name,
+                    first_name=(lead.business_name or "Business")[:95],
                     last_name="Team",
-                    email=c.normalized_value or c.original_value,
+                    email=(c.normalized_value or c.original_value or "")[:250] or None,
                     reachability_status="verified" if c.verification_status == "verified" else "unverified",
                     lead_id=lead.id,
                 )
@@ -161,9 +161,9 @@ class CRMService:
             elif c.contact_type.value == "PHONE" and not created_contacts:
                 contact = Contact(
                     company_id=company.id,
-                    first_name=lead.business_name,
+                    first_name=(lead.business_name or "Business")[:95],
                     last_name="Office",
-                    phone=c.normalized_value or c.original_value,
+                    phone=(c.normalized_value or c.original_value or "")[:45] or None,
                     lead_id=lead.id,
                 )
                 db.add(contact)
@@ -174,7 +174,7 @@ class CRMService:
         first_stage = pipeline.stages[0] if pipeline.stages else None
 
         deal = Deal(
-            title=f"Opportunity: {company.name}",
+            title=f"Opportunity: {company.name}"[:195],
             company_id=company.id,
             pipeline_id=pipeline.id,
             stage_id=first_stage.id if first_stage else None,
