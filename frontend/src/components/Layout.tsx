@@ -81,6 +81,7 @@ const Layout = () => {
       label: 'Prospecting',
       items: [
         { path: '/panel', label: 'Command Center', icon: LayoutDashboard },
+        { path: '/growth-department', label: 'MindManthan Growth Dept', icon: Sparkles },
         { path: '/discovery', label: 'Lead Discovery', icon: Search },
         { path: '/leads', label: 'Leads Directory', icon: Users },
         { path: '/jobs', label: 'Batch Jobs', icon: Briefcase },

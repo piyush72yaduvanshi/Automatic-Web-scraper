@@ -118,6 +118,23 @@ from app.models.webhook import (
     WebhookDelivery,
 )
 
+from app.models.growth_department import (
+    GrowthProject,
+    ProjectValueProp,
+    GrowthICP,
+    GrowthAgent,
+    PromptVersion,
+    AgentTask,
+    GrowthAgentRun,
+    LeadEvidence,
+    LeadScoreVersion,
+    GrowthOutreachDraft,
+    GrowthApproval,
+    GrowthSuppressionEntry,
+    GrowthAuditEvent,
+    GrowthPolicyConfig,
+)
+
 __all__ = [
     "GUID",
     "BusinessLead",
@@ -186,4 +203,19 @@ __all__ = [
     "LeadException",
     "WebhookSubscription",
     "WebhookDelivery",
+    # MindManthan Growth Department
+    "GrowthProject",
+    "ProjectValueProp",
+    "GrowthICP",
+    "GrowthAgent",
+    "PromptVersion",
+    "AgentTask",
+    "GrowthAgentRun",
+    "LeadEvidence",
+    "LeadScoreVersion",
+    "GrowthOutreachDraft",
+    "GrowthApproval",
+    "GrowthSuppressionEntry",
+    "GrowthAuditEvent",
+    "GrowthPolicyConfig",
 ]

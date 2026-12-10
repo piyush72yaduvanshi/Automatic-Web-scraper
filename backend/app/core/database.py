@@ -123,6 +123,13 @@ def _ensure_outreach_tracking_columns() -> None:
         ("conversations", "lead_id", "UUID"),
         ("conversations", "recipient_email", "VARCHAR(255)"),
         ("conversations", "human_manual", "BOOLEAN DEFAULT FALSE"),
+        ("business_leads", "project_id", "UUID"),
+        ("business_leads", "icp_id", "UUID"),
+        ("business_leads", "lead_disposition", "VARCHAR(64) DEFAULT 'Cold / Unqualified'"),
+        ("business_leads", "sales_qualified_hot", "BOOLEAN DEFAULT FALSE"),
+        ("business_leads", "sales_qualified_at", "TIMESTAMP"),
+        ("business_leads", "sales_qualified_by", "VARCHAR(120)"),
+        ("business_leads", "gate_results_json", "TEXT"),
     ]
     is_sqlite = db_url.startswith("sqlite")
     try:

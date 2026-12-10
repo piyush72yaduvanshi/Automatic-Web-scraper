@@ -33,6 +33,7 @@ from app.api.v1 import (
     email_tracking,
     email_queue,
     outreach_lifecycle,
+    growth_department,
 )
 
 api_router = APIRouter()
@@ -68,4 +69,5 @@ api_router.include_router(webhooks.router)
 api_router.include_router(email_tracking.router)
 api_router.include_router(email_queue.router)
 api_router.include_router(outreach_lifecycle.router)
+api_router.include_router(growth_department.router)
 

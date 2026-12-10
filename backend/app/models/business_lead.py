@@ -64,6 +64,15 @@ class BusinessLead(Base):
     reply_snippet = Column(Text, nullable=True)
     human_takeover_at = Column(DateTime, nullable=True)
     moved_to_remove_at = Column(DateTime, nullable=True, index=True)
+
+    # MindManthan AI Business Growth Department fields
+    project_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    icp_id = Column(UUID(as_uuid=True), nullable=True)
+    lead_disposition = Column(String(64), default='Cold / Unqualified', server_default='Cold / Unqualified', index=True)
+    sales_qualified_hot = Column(Boolean, default=False, server_default='false', index=True)
+    sales_qualified_at = Column(DateTime, nullable=True)
+    sales_qualified_by = Column(String(120), nullable=True)
+    gate_results_json = Column(Text, nullable=True)
     
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

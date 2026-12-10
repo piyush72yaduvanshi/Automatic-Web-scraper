@@ -65,6 +65,7 @@ const StorageMediaView = lazy(() => import('./pages/StorageMediaView'));
 const SocialLeadsView = lazy(() => import('./pages/SocialLeadsView'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const SdkDocsView = lazy(() => import('./pages/SdkDocsView'));
+const GrowthDepartmentView = lazy(() => import('./pages/GrowthDepartmentView'));
 
 const PageLoader: React.FC = () => (
   <div className="flex items-center justify-center min-h-[400px]">
@@ -88,6 +89,7 @@ function App() {
           {/* Full Dashboard Panel Shell (With Sidebar) */}
           <Route element={<Layout />}>
             <Route path="panel" element={<Dashboard />} />
+            <Route path="growth-department" element={<GrowthDepartmentView />} />
             <Route path="discovery" element={<Discovery />} />
             <Route path="jobs" element={<Jobs />} />
             <Route path="leads" element={<Leads />} />
