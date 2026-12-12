@@ -26,9 +26,11 @@ import {
   Eye,
   RotateCcw,
   Upload,
+  Zap,
 } from 'lucide-react';
+import { ClientCrewTab } from '../components/ClientCrewTab';
 
-type TabId = 'overview' | 'projects' | 'agents' | 'approvals' | 'scheduler' | 'scoring' | 'governance' | 'users';
+type TabId = 'overview' | 'projects' | 'agents' | 'client_crew' | 'approvals' | 'scheduler' | 'scoring' | 'governance' | 'users';
 
 const GrowthDepartmentView: React.FC = () => {
   const qc = useQueryClient();
@@ -383,6 +385,7 @@ const GrowthDepartmentView: React.FC = () => {
     { id: 'overview', label: 'Growth Overview & BDE', icon: Activity, show: true },
     { id: 'projects', label: 'Projects (6 Active)', icon: Briefcase, show: hasPermission('projects:read') },
     { id: 'agents', label: '15-Agent Control Room', icon: Bot, show: hasPermission('agents:read') },
+    { id: 'client_crew', label: 'Client Finder Crew', icon: Zap, show: hasPermission('outreach:draft') || isAdmin },
     { id: 'approvals', label: 'Approval Center', icon: ShieldCheck, show: hasPermission('approvals:read') },
     { id: 'scheduler', label: 'Scheduler Monitor', icon: RefreshCw, show: hasPermission('scheduler:read') },
     { id: 'scoring', label: 'Lead Scoring & G1–G6', icon: Target, show: hasPermission('leads:read') },
@@ -1227,6 +1230,8 @@ const GrowthDepartmentView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTab === 'client_crew' && <ClientCrewTab onNotify={notify} />}
     </div>
   );
 };

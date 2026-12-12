@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 from main import app
 from app.core.database import SessionLocal, init_db
 from app.models.business_lead import BusinessLead
+from app.models.lead_contact import LeadContact, ContactType
 from app.services.prompt_renderer import render_template_strict, serialize_untrusted_data
+from app.services.website_audit_service import WebsiteAuditService
 from app.workers.growth_tasks import dispatch_due_approvals
 
 
@@ -180,3 +182,91 @@ def test_deterministic_scoring_gates_and_dual_hot_labels(client):
     sq = client.post(f"/api/v1/growth/leads/{lead_id}/sales-qualify", headers=sales_hdr)
     assert sq.status_code == 200
     assert sq.json()["sales_qualified_hot"] is True
+
+
+def test_client_finder_crew_and_website_audit(client):
+    # 1. Deterministic 10-point WebsiteAuditService check
+    no_site = WebsiteAuditService.audit_website("")
+    assert "No website" in no_site["biggest_gap"]
+    assert no_site["gap_score"] == 8
+
+    html_gaps = WebsiteAuditService.audit_html(
+        "<html><head><title>Test</title></head><body><p>© 2019 Old Biz</p></body></html>",
+        final_url="http://example.invalid",
+        load_secs=4.2,
+    )
+    assert "no_https" in html_gaps["gap_codes"]
+    assert "not_mobile" in html_gaps["gap_codes"]
+    assert "no_whatsapp" in html_gaps["gap_codes"]
+    assert html_gaps["gap_score"] == 10  # capped at 10
+
+    admin_hdr = _login(client, "admin@mindmanthan.in")
+
+    # 2. Profile GET & PUT
+    prof_get = client.get("/api/v1/growth/client-crew/profile", headers=admin_hdr)
+    assert prof_get.status_code == 200
+    prof_put = client.put(
+        "/api/v1/growth/client-crew/profile",
+        json={"booking_link": "https://calendar.app.google/test-mm", "language_mode": "hinglish"},
+        headers=admin_hdr,
+    )
+    assert prof_put.status_code == 200
+    assert prof_put.json()["booking_link"] == "https://calendar.app.google/test-mm"
+
+    # 3. Seed a lead and run Client Crew (offline audit mode)
+    with SessionLocal() as db:
+        lead = BusinessLead(
+            business_name="Crew Test Dental Clinic",
+            category="Dental Clinic",
+            city="Indore",
+            country="India",
+            website=None,
+            source_provider="test_suite",
+            provider_external_id=f"crew_{uuid.uuid4().hex[:10]}",
+        )
+        db.add(lead)
+        db.flush()
+        unique_digits = f"9198765{uuid.uuid4().int % 90000 + 10000}"
+        contact = LeadContact(
+            lead_id=lead.id,
+            contact_type=ContactType.PHONE,
+            original_value=f"+{unique_digits}",
+            normalized_value=unique_digits,
+        )
+        db.add(contact)
+        db.commit()
+        db.refresh(lead)
+        crew_lead_id = str(lead.id)
+
+    run_res = client.post(
+        "/api/v1/growth/client-crew/run",
+        json={"category": "Dental Clinic", "city": "Indore", "limit": 5, "run_live_audit": False},
+        headers=admin_hdr,
+    )
+    assert run_res.status_code == 200, run_res.text
+    run_data = run_res.json()
+    assert len(run_data["items"]) >= 1
+    assert any(p["lead_id"] == crew_lead_id and p["wa_link"].startswith("https://wa.me/") for p in run_data["items"])
+
+    # 4. Booker reply
+    book_res = client.post(
+        "/api/v1/growth/client-crew/book",
+        json={"lead_id": crew_lead_id},
+        headers=admin_hdr,
+    )
+    assert book_res.status_code == 200
+    assert "calendar.app.google/test-mm" in book_res.json()["reply_text"]
+
+    # 5. Mark status 'no' -> auto-suppression
+    stop_res = client.post(
+        "/api/v1/growth/client-crew/mark-status",
+        json={"lead_id": crew_lead_id, "status_action": "no"},
+        headers=admin_hdr,
+    )
+    assert stop_res.status_code == 200
+    assert stop_res.json()["outreach_stage"] == "REMOVED"
+
+    # 6. Tracker report
+    rep_res = client.get("/api/v1/growth/client-crew/report", headers=admin_hdr)
+    assert rep_res.status_code == 200
+    assert "totals" in rep_res.json()

@@ -695,3 +695,69 @@ def get_notifications(db: Session = Depends(get_db), _: RBACUser = Depends(get_c
     if hot_leads:
         items.append({"id": "notif-hot", "level": "info", "title": f"{hot_leads} AI Hot Candidate(s) ready for BDE review", "tab": "scoring"})
     return {"items": items, "count": len(items)}
+
+
+# --- 6-Agent AI Client Finder Crew (/client skill integration) ---
+class ClientCrewRunReq(BaseModel):
+    limit: int = Field(default=7, ge=1, le=20)
+    city: Optional[str] = None
+    category: Optional[str] = None
+    run_live_audit: bool = True
+
+
+class ClientCrewBookReq(BaseModel):
+    lead_id: uuid.UUID
+
+
+class ClientCrewStatusReq(BaseModel):
+    lead_id: uuid.UUID
+    status_action: str  # sent | replied | booked | no
+
+
+@router.get("/client-crew/profile")
+def get_client_crew_profile(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("growth:read"))):
+    from app.services.client_crew_service import ClientCrewService
+    return ClientCrewService.get_profile(db)
+
+
+@router.put("/client-crew/profile")
+def update_client_crew_profile(payload: Dict[str, Any], db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("*"))):
+    from app.services.client_crew_service import ClientCrewService
+    return ClientCrewService.update_profile(db, payload, actor=user.email)
+
+
+@router.post("/client-crew/run")
+def run_client_crew(payload: ClientCrewRunReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("outreach:draft"))):
+    from app.services.client_crew_service import ClientCrewService
+    return ClientCrewService.run_crew(
+        db,
+        limit=payload.limit,
+        city=payload.city,
+        category=payload.category,
+        run_live_audit=payload.run_live_audit,
+        actor=user.email,
+    )
+
+
+@router.post("/client-crew/book")
+def book_client_crew_lead(payload: ClientCrewBookReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("leads:sales_qualify"))):
+    from app.services.client_crew_service import ClientCrewService
+    try:
+        return ClientCrewService.draft_booking_reply(db, payload.lead_id, actor=user.email)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+
+
+@router.post("/client-crew/mark-status")
+def mark_client_crew_status(payload: ClientCrewStatusReq, db: Session = Depends(get_db), user: RBACUser = Depends(require_permission("leads:update"))):
+    from app.services.client_crew_service import ClientCrewService
+    try:
+        return ClientCrewService.mark_lead_status(db, payload.lead_id, payload.status_action, actor=user.email)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@router.get("/client-crew/report")
+def get_client_crew_report(db: Session = Depends(get_db), _: RBACUser = Depends(require_permission("reports:read"))):
+    from app.services.client_crew_service import ClientCrewService
+    return ClientCrewService.get_tracker_report(db)
